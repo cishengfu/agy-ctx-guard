@@ -1,0 +1,18 @@
+{
+  "agy-ctx-guard": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node scripts/hook-pre-invocation.mjs",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node scripts/hook-stop.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}
