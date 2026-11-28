@@ -64,6 +64,9 @@ export function installPlugin(opts = {}) {
   copyFileEnsure(path.join(REPO_ROOT, 'plugin.json'), path.join(targetDir, 'plugin.json'));
   copyFileEnsure(path.join(REPO_ROOT, 'README.md'), path.join(targetDir, 'README.md'));
   copyDirRecursive(path.join(REPO_ROOT, 'lib'), path.join(targetDir, 'lib'));
+  if (fs.existsSync(path.join(REPO_ROOT, 'assets'))) {
+    copyDirRecursive(path.join(REPO_ROOT, 'assets'), path.join(targetDir, 'assets'));
+  }
   for (const scriptName of ['hook-pre-invocation.mjs', 'hook-stop.mjs']) {
     copyFileEnsure(
       path.join(REPO_ROOT, 'scripts', scriptName),
