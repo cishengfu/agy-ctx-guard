@@ -1,6 +1,15 @@
-# 上下文哨兵 · AGY Context Guard
+<div align="center">
+  <img src="./assets/logo.png" width="140" alt="上下文哨兵 · AGY Context Guard" />
+  <h1>上下文哨兵 · AGY Context Guard</h1>
+  <p>零依赖、零常驻进程的 <strong>Google Antigravity</strong> 上下文水位自动提醒插件</p>
+  <p>
+    <img src="https://img.shields.io/badge/version-v0.1.0-blue?style=flat-square" alt="version" />
+    <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="license" />
+    <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square" alt="node" />
+    <img src="https://img.shields.io/badge/deps-zero-purple?style=flat-square" alt="zero-deps" />
+  </p>
+</div>
 
-一个零依赖、零常驻后台进程的 **Google Antigravity** 上下文水位自动提醒插件。  
 在长对话开始变慢、高倍消耗额度与稀释注意力之前，自动读出真实 Token 水位并在对话框里分档预警，帮你踩准执行 `/compact`、调用 `billion-context` 或开新会话接力的最佳时机。
 
 > 📖 延伸阅读：[详细原理、装与没装对照与大白话指南（docs/GUIDE.md）](./docs/GUIDE.md)
@@ -21,7 +30,7 @@
    - 同一次用户输入触发多步工具调用时不会连环刷屏，仅跨档升级才补充提示；
    - 检测到上下文被 `/compact` 或 `billion-context` 释放回落（降至高位 65% 以下）时自动重置档位并提示回落。
 4. **生态联动与未来扩展预留**：
-   - 自动检测本机是否安装 `agy-memory`（随身哈基米）或开启 `billion-context`，按环境生成贴合的行动建议；
+   - 自动检测本机是否安装 `agy-memory`（哈基秘书）或开启 `billion-context`，按环境生成贴合的行动建议；
    - 每次对话预调用与结束时原子写入 `~/.agy-ctx-guard/latest-status.json`（含准确 Token、缓存命中率、双百分比与档位），预留给未来桌面/侧栏挂件直接读取。
 
 ## 快速安装

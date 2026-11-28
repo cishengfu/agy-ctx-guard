@@ -284,7 +284,7 @@ test('guard (deliveryMode=hybrid): 绿静默 -> 黄零Token -> 橙双模 -> 红�
     assert.equal(res.level, 'red');
     assert.equal(res.emit, true);
     assert.match(res.userMarkdown, /严重告警/);
-    assert.match(res.userMarkdown, /随身哈基米/);
+    assert.match(res.userMarkdown, /哈基秘书/);
     assert.match(res.aiNotice, /366\.0K/);
 
     // 红灯第 2 轮 (间隔未到 2 轮) -> 必弹零 Token 强提示条，AI 提醒间隔静默
