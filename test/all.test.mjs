@@ -61,15 +61,15 @@ test('config: resolveModelBudget 按物理窗与黄金舒适上限取小，且�
     assert.equal(fs.existsSync(path.join(dir, 'config.json')), true);
 
     const cfg = readConfig(dir);
-    assert.equal(cfg.comfortCap, 300000);
+    assert.equal(cfg.comfortCap, 400000);
 
     const bGem4 = resolveModelBudget('gemini-4-neon-high', cfg);
     assert.equal(bGem4.physicalWindow, 512000);
-    assert.equal(bGem4.effectiveBudget, 300000);
+    assert.equal(bGem4.effectiveBudget, 400000);
 
     const bGem3 = resolveModelBudget('gemini-3-pro', cfg);
     assert.equal(bGem3.physicalWindow, 1000000);
-    assert.equal(bGem3.effectiveBudget, 300000);
+    assert.equal(bGem3.effectiveBudget, 400000);
 
     const bClaude = resolveModelBudget('claude-sonnet-4', cfg);
     assert.equal(bClaude.physicalWindow, 200000);
@@ -78,6 +78,10 @@ test('config: resolveModelBudget 按物理窗与黄金舒适上限取小，且�
     const bDeepSeek = resolveModelBudget('deepseek-chat', cfg);
     assert.equal(bDeepSeek.physicalWindow, 128000);
     assert.equal(bDeepSeek.effectiveBudget, 128000);
+
+    // 兼容 Windows 工具写入的 UTF-8 BOM
+    fs.writeFileSync(path.join(dir, 'config.json'), '\uFEFF' + JSON.stringify({ comfortCap: 350000 }), 'utf8');
+    assert.equal(readConfig(dir).comfortCap, 350000);
 
     // 坏 JSON 安全兜底回默认值
     fs.writeFileSync(path.join(dir, 'config.json'), '{bad-json', 'utf8');
@@ -129,8 +133,8 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     assert.equal(res.level, 'green');
     assert.equal(res.emit, false);
 
-    // 2. 黄灯 (156K) -> aiNotice 含精确数字且 userMarkdown 为空（不含 metadata）
-    writeTranscriptLines(trPath, [userStep(4), plannerStep(6, 'gemini-4-neon-high', 6000, 150000)]);
+    // 2. 黄灯 (246K / 400K = 61.5%) -> aiNotice 含精确数字且 userMarkdown 为空（不含 metadata）
+    writeTranscriptLines(trPath, [userStep(4), plannerStep(6, 'gemini-4-neon-high', 6000, 240000)]);
     res = evaluateContextGuard(
       dir,
       { conversationId: convId, transcriptPath: trPath },
@@ -139,20 +143,20 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     assert.equal(res.level, 'yellow');
     assert.equal(res.emit, true);
     assert.equal(res.userMarkdown, '');
-    assert.match(res.aiNotice, /156\.0K/);
+    assert.match(res.aiNotice, /246\.0K/);
     assert.match(res.aiNotice, /水位过半/);
 
     // 同轮工具调用不刷屏
     writeTranscriptLines(trPath, [
       userStep(4),
-      plannerStep(6, 'gemini-4-neon-high', 6000, 150000),
-      plannerStep(7, 'gemini-4-neon-high', 5000, 160000),
+      plannerStep(6, 'gemini-4-neon-high', 6000, 240000),
+      plannerStep(7, 'gemini-4-neon-high', 5000, 250000),
     ]);
     res = evaluateContextGuard(dir, { conversationId: convId, transcriptPath: trPath });
     assert.equal(res.emit, false);
 
-    // 3. 橙灯 (216K) -> 跨档升级立即提醒
-    writeTranscriptLines(trPath, [userStep(4), plannerStep(9, 'gemini-4-neon-high', 6000, 210000)]);
+    // 3. 橙灯 (308K / 400K = 77%) -> 跨档升级立即提醒
+    writeTranscriptLines(trPath, [userStep(4), plannerStep(9, 'gemini-4-neon-high', 8000, 300000)]);
     res = evaluateContextGuard(
       dir,
       { conversationId: convId, transcriptPath: trPath },
@@ -161,11 +165,11 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     assert.equal(res.level, 'orange');
     assert.equal(res.emit, true);
     assert.equal(res.userMarkdown, '');
-    assert.match(res.aiNotice, /216\.0K/);
+    assert.match(res.aiNotice, /308\.0K/);
     assert.match(res.aiNotice, /billion-context/);
 
-    // 4. 红灯 (260K) -> 每轮必提醒，每 2 轮附交接要求
-    writeTranscriptLines(trPath, [userStep(14), plannerStep(16, 'gemini-4-neon-high', 5000, 255000)]);
+    // 4. 红灯 (366K / 400K = 91.5%) -> 每轮必提醒，每 2 轮附交接要求
+    writeTranscriptLines(trPath, [userStep(14), plannerStep(16, 'gemini-4-neon-high', 6000, 360000)]);
     res = evaluateContextGuard(
       dir,
       { conversationId: convId, transcriptPath: trPath },
@@ -173,16 +177,16 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     );
     assert.equal(res.level, 'red');
     assert.equal(res.emit, true);
-    assert.match(res.aiNotice, /260\.0K/);
+    assert.match(res.aiNotice, /366\.0K/);
     assert.match(res.aiNotice, /简明现状交接/);
 
-    writeTranscriptLines(trPath, [userStep(18), plannerStep(20, 'gemini-4-neon-high', 5000, 265000)]);
+    writeTranscriptLines(trPath, [userStep(18), plannerStep(20, 'gemini-4-neon-high', 6000, 368000)]);
     res = evaluateContextGuard(dir, { conversationId: convId, transcriptPath: trPath });
     assert.equal(res.emit, true);
-    assert.match(res.aiNotice, /270\.0K/);
+    assert.match(res.aiNotice, /374\.0K/);
     assert.equal(/简明现状交接/.test(res.aiNotice), false);
 
-    writeTranscriptLines(trPath, [userStep(22), plannerStep(24, 'gemini-4-neon-high', 5000, 275000)]);
+    writeTranscriptLines(trPath, [userStep(22), plannerStep(24, 'gemini-4-neon-high', 6000, 376000)]);
     res = evaluateContextGuard(dir, { conversationId: convId, transcriptPath: trPath });
     assert.equal(res.emit, true);
     assert.match(res.aiNotice, /简明现状交接/);
@@ -203,7 +207,7 @@ test('guard (deliveryMode=hybrid): 绿静默 -> 黄零Token -> 橙双模 -> 红�
     const trPath = path.join(dir, 'transcript.jsonl');
     const convId = 'conv-levels';
 
-    // 1. 绿灯 (100K / 300K = 33%) -> 静默
+    // 1. 绿灯 (100K / 400K = 25%) -> 静默
     writeTranscriptLines(trPath, [userStep(0), plannerStep(2, 'gemini-4-neon-high', 5000, 95000)]);
     let res = evaluateContextGuard(
       dir,
@@ -213,8 +217,8 @@ test('guard (deliveryMode=hybrid): 绿静默 -> 黄零Token -> 橙双模 -> 红�
     assert.equal(res.level, 'green');
     assert.equal(res.emit, false);
 
-    // 2. 进黄灯 (156K / 300K = 52%) -> 仅零 Token 内联条，无 AI 提醒，且携带生态建议
-    writeTranscriptLines(trPath, [userStep(4), plannerStep(6, 'gemini-4-neon-high', 6000, 150000)]);
+    // 2. 进黄灯 (246K / 400K = 61.5%) -> 仅零 Token 内联条，无 AI 提醒，且携带生态建议
+    writeTranscriptLines(trPath, [userStep(4), plannerStep(6, 'gemini-4-neon-high', 6000, 240000)]);
     res = evaluateContextGuard(
       dir,
       { conversationId: convId, transcriptPath: trPath },
@@ -223,14 +227,14 @@ test('guard (deliveryMode=hybrid): 绿静默 -> 黄零Token -> 橙双模 -> 红�
     assert.equal(res.level, 'yellow');
     assert.equal(res.emit, true);
     assert.match(res.userMarkdown, /水位过半/);
-    assert.match(res.userMarkdown, /156\.0K/);
+    assert.match(res.userMarkdown, /246\.0K/);
     assert.equal(res.aiNotice, '');
 
-    // 同一用户轮次 (lastUserStep=4) 内多步工具调用增长到 165K (55%) -> 不刷屏
+    // 同一用户轮次 (lastUserStep=4) 内多步工具调用增长到 255K (63.75%) -> 不刷屏
     writeTranscriptLines(trPath, [
       userStep(4),
-      plannerStep(6, 'gemini-4-neon-high', 6000, 150000),
-      plannerStep(7, 'gemini-4-neon-high', 5000, 160000),
+      plannerStep(6, 'gemini-4-neon-high', 6000, 240000),
+      plannerStep(7, 'gemini-4-neon-high', 5000, 250000),
     ]);
     res = evaluateContextGuard(
       dir,
@@ -239,10 +243,10 @@ test('guard (deliveryMode=hybrid): 绿静默 -> 黄零Token -> 橙双模 -> 红�
     );
     assert.equal(res.emit, false);
 
-    // 3. 跨入橙灯 (216K / 300K = 72%) -> 同轮次因跨档升级也立即触发双模提醒
+    // 3. 跨入橙灯 (308K / 400K = 77%) -> 同轮次因跨档升级也立即触发双模提醒
     writeTranscriptLines(trPath, [
       userStep(4),
-      plannerStep(9, 'gemini-4-neon-high', 6000, 210000),
+      plannerStep(9, 'gemini-4-neon-high', 8000, 300000),
     ]);
     res = evaluateContextGuard(
       dir,
@@ -253,12 +257,12 @@ test('guard (deliveryMode=hybrid): 绿静默 -> 黄零Token -> 橙双模 -> 红�
     assert.equal(res.emit, true);
     assert.match(res.userMarkdown, /建议收口/);
     assert.match(res.userMarkdown, /billion-context/);
-    assert.match(res.aiNotice, /216\.0K/);
+    assert.match(res.aiNotice, /308\.0K/);
 
-    // 橙灯下一轮小涨 (220K = 73.3%) -> 静默防吵
+    // 橙灯下一轮小涨 (314K = 78.5%) -> 静默防吵
     writeTranscriptLines(trPath, [
       userStep(11),
-      plannerStep(12, 'gemini-4-neon-high', 5000, 215000),
+      plannerStep(12, 'gemini-4-neon-high', 6000, 308000),
     ]);
     res = evaluateContextGuard(
       dir,
@@ -267,10 +271,10 @@ test('guard (deliveryMode=hybrid): 绿静默 -> 黄零Token -> 橙双模 -> 红�
     );
     assert.equal(res.emit, false);
 
-    // 4. 跨入红灯 (260K / 300K = 87%) -> 内联强警告 + AI 提醒
+    // 4. 跨入红灯 (366K / 400K = 91.5%) -> 内联强警告 + AI 提醒
     writeTranscriptLines(trPath, [
       userStep(14),
-      plannerStep(16, 'gemini-4-neon-high', 5000, 255000),
+      plannerStep(16, 'gemini-4-neon-high', 6000, 360000),
     ]);
     res = evaluateContextGuard(
       dir,
@@ -281,12 +285,12 @@ test('guard (deliveryMode=hybrid): 绿静默 -> 黄零Token -> 橙双模 -> 红�
     assert.equal(res.emit, true);
     assert.match(res.userMarkdown, /严重告警/);
     assert.match(res.userMarkdown, /随身哈基米/);
-    assert.match(res.aiNotice, /260\.0K/);
+    assert.match(res.aiNotice, /366\.0K/);
 
     // 红灯第 2 轮 (间隔未到 2 轮) -> 必弹零 Token 强提示条，AI 提醒间隔静默
     writeTranscriptLines(trPath, [
       userStep(18),
-      plannerStep(20, 'gemini-4-neon-high', 5000, 265000),
+      plannerStep(20, 'gemini-4-neon-high', 6000, 368000),
     ]);
     res = evaluateContextGuard(
       dir,
@@ -300,7 +304,7 @@ test('guard (deliveryMode=hybrid): 绿静默 -> 黄零Token -> 橙双模 -> 红�
     // 红灯第 3 轮 (间隔满 2 轮) -> 再次同时发内联条 + AI 提醒
     writeTranscriptLines(trPath, [
       userStep(22),
-      plannerStep(24, 'gemini-4-neon-high', 5000, 275000),
+      plannerStep(24, 'gemini-4-neon-high', 6000, 376000),
     ]);
     res = evaluateContextGuard(
       dir,
@@ -309,13 +313,13 @@ test('guard (deliveryMode=hybrid): 绿静默 -> 黄零Token -> 橙双模 -> 红�
     );
     assert.equal(res.emit, true);
     assert.match(res.userMarkdown, /严重告警/);
-    assert.match(res.aiNotice, /280\.0K/);
+    assert.match(res.aiNotice, /382\.0K/);
 
     // 校验 latest-status.json 扩展门已写入
     const latest = JSON.parse(fs.readFileSync(path.join(dir, 'latest-status.json'), 'utf8'));
     assert.equal(latest.level, 'red');
-    assert.equal(latest.currentTokens, 280000);
-    assert.equal(latest.effectiveBudget, 300000);
+    assert.equal(latest.currentTokens, 382000);
+    assert.equal(latest.effectiveBudget, 400000);
     assert.equal(latest.physicalWindow, 512000);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -330,7 +334,7 @@ test('guard: 压缩回落检测重置状态 & Stop 遥测 & state 50 会话裁�
 
     writeTranscriptLines(trPath, [
       userStep(1),
-      plannerStep(3, 'gemini-4-neon-high', 5000, 255000),
+      plannerStep(3, 'gemini-4-neon-high', 6000, 360000),
     ]);
     const rRed = evaluateContextGuard(dir, { conversationId: convId, transcriptPath: trPath });
     assert.equal(rRed.level, 'red');
@@ -381,7 +385,7 @@ test('hooks 子进程端到端: 不关闭 stdin 时 <600ms 退出且默认纯 sy
     const trPath = path.join(dir, 'transcript.jsonl');
     writeTranscriptLines(trPath, [
       userStep(0),
-      plannerStep(2, 'gemini-4-neon-high', 6000, 150000),
+      plannerStep(2, 'gemini-4-neon-high', 6000, 240000),
     ]);
 
     const runHook = (scriptRel, payloadObj) =>
@@ -418,7 +422,7 @@ test('hooks 子进程端到端: 不关闭 stdin 时 <600ms 退出且默认纯 sy
     const parsedPre = JSON.parse(pre.stdout);
     assert.equal(parsedPre.injectSteps.length, 1);
     assert.equal('metadata' in parsedPre.injectSteps[0].systemMessage, false);
-    assert.match(parsedPre.injectSteps[0].systemMessage.systemMessage, /156\.0K/);
+    assert.match(parsedPre.injectSteps[0].systemMessage.systemMessage, /246\.0K/);
     assert.match(parsedPre.injectSteps[0].systemMessage.systemMessage, /水位过半/);
 
     const stop = await runHook('scripts/hook-stop.mjs', {
@@ -446,15 +450,15 @@ test('install.mjs 端到端: 安装完整插件且二次升级不覆盖已有 co
     const hooksObj = JSON.parse(fs.readFileSync(path.join(r1.targetDir, 'hooks.json'), 'utf8'));
     assert.ok(hooksObj['agy-ctx-guard'].PreInvocation[0].command.includes('hook-pre-invocation.mjs'));
 
-    // 模拟用户自定义 comfortCap=400000 后重装升级
+    // 模拟用户自定义 comfortCap=350000 后重装升级
     const cfgPath = path.join(dataDir, 'config.json');
     const customCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    customCfg.comfortCap = 400000;
+    customCfg.comfortCap = 350000;
     fs.writeFileSync(cfgPath, JSON.stringify(customCfg, null, 2), 'utf8');
 
     installPlugin({ targetDir: pluginDir, dataDir });
     const afterCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.equal(afterCfg.comfortCap, 400000);
+    assert.equal(afterCfg.comfortCap, 350000);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
