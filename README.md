@@ -60,3 +60,12 @@ node scripts/install.mjs
 
 1. 删除 `~/.gemini/config/plugins/agy-ctx-guard/`（或在 Antigravity Customizations 中禁用/卸载）。
 2. 如需清理配置与状态快照，删除 `~/.agy-ctx-guard/`。
+
+## Antigravity 开源插件家族与联动
+
+- [`agy-ctx-guard`](https://github.com/cishengfu/agy-ctx-guard)：上下文保护与无缝续接守卫（**本项目**，高水位时自动检测并协同 `agy-memory` 提示记忆收口）
+- [`farsight`](https://github.com/cishengfu/farsight)：远视主义 · 小步快跑但先看终局的架构协作约束
+- [`agy-memory`](https://github.com/cishengfu/agy-memory)：哈基秘书 · 跨工作区长期记忆、跨区主题双链与清醒梦体检（与本项目协同提醒长会话收口沉淀）
+- [`agy-pocket`](https://github.com/cishengfu/agy-pocket)：随身哈基米 · U 盘端到端加密便携随身包与借机清痕还原（支持打包同步家族插件配置与数据）
+- [`agy-scratchpad`](https://github.com/cishengfu/agy-scratchpad)：哈基随笔 · 零 Hook 侧边栏灵感暂存本与影子置顶小抄（与 `agy-memory` 联动防走歪，支持接收 `agy-pulse` 情报转存）
+- [`agy-pulse`](https://github.com/cishengfu/agy-pulse)：哈基信使 · 零 Token 主动情报巡检、永久侧边栏消息流与双模对话（侧边栏消息流不占用主会话上下文，直聊可只读参考 `agy-memory` / `agy-scratchpad` 摘要）
