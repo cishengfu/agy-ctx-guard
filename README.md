@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="./assets/logo.png" width="140" alt="上下文哨兵 · AGY Context Guard" />
-  <h1>上下文哨兵 · AGY Context Guard</h1>
+  <img src="./assets/logo.png" width="140" alt="哈基的上下文哨兵 · AGY Context Guard" />
+  <h1>哈基的上下文哨兵 · AGY Context Guard</h1>
   <p>零依赖、零常驻进程的 <strong>Google Antigravity</strong> 上下文水位自动提醒插件</p>
   <p>
     <img src="https://img.shields.io/badge/version-v0.1.0-blue?style=flat-square" alt="version" />
@@ -43,7 +43,7 @@ node --test test/all.test.mjs
 node scripts/install.mjs
 ```
 
-安装后可在 Antigravity 的 **Customizations / Plugins** 中看到 **`上下文哨兵 · AGY Context Guard`**，新开会话自动生效。
+安装后可在 Antigravity 的 **Customizations / Plugins** 中看到 **`哈基的上下文哨兵 · AGY Context Guard`**，新开会话自动生效。
 
 ## 配置说明（`~/.agy-ctx-guard/config.json`）
 
@@ -63,8 +63,8 @@ node scripts/install.mjs
 
 ## Antigravity 开源插件家族与联动
 
-- [`agy-ctx-guard`](https://github.com/cishengfu/agy-ctx-guard)：上下文保护与无缝续接守卫（**本项目**，高水位时自动检测并协同 `agy-memory` 提示记忆收口）
-- [`farsight`](https://github.com/cishengfu/farsight)：远视主义 · 小步快跑但先看终局的架构协作约束
+- [`agy-ctx-guard`](https://github.com/cishengfu/agy-ctx-guard)：哈基的上下文哨兵 · 上下文保护与无缝续接守卫（**本项目**，高水位时自动检测并协同 `agy-memory` 提示记忆收口）
+- [`farsight`](https://github.com/cishengfu/farsight)：哈基的远视主义 · 小步快跑但先看终局的架构协作约束
 - [`agy-memory`](https://github.com/cishengfu/agy-memory)：哈基秘书 · 跨工作区长期记忆、跨区主题双链与清醒梦体检（与本项目协同提醒长会话收口沉淀）
 - [`agy-pocket`](https://github.com/cishengfu/agy-pocket)：随身哈基米 · U 盘端到端加密便携随身包与借机清痕还原（支持打包同步家族插件配置与数据）
 - [`agy-scratchpad`](https://github.com/cishengfu/agy-scratchpad)：哈基随笔 · 零 Hook 侧边栏灵感暂存本与影子置顶小抄（与 `agy-memory` 联动防走歪，支持接收 `agy-pulse` 情报转存）

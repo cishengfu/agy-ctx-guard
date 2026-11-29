@@ -1,9 +1,9 @@
 {
   "name": "agy-ctx-guard",
-  "displayName": "上下文哨兵 · AGY Context Guard",
+  "displayName": "哈基的上下文哨兵 · AGY Context Guard",
   "version": "0.1.0",
   "logo": "assets/logo.png",
-  "description": "上下文哨兵（AGY Context Guard）：零依赖、零常驻进程的 Antigravity 上下文水位预警插件。按黄金舒适区双标尺精确读取 transcript 真实 Token 与缓存命中率，在黄/橙/红三档水位通过零 Token 对话框内联条与关键轮次 AI 轻量提醒防止高消耗降智，自动兼容 /compact、billion-context 与哈基秘书，并预留 latest-status.json 供未来自研挂件联动。",
+  "description": "哈基的上下文哨兵（AGY Context Guard）：零依赖、零常驻进程的 Antigravity 上下文水位预警插件。按黄金舒适区双标尺精确读取 transcript 真实 Token 与缓存命中率，在黄/橙/红三档水位通过零 Token 对话框内联条与关键轮次 AI 轻量提醒防止高消耗降智，自动兼容 /compact、billion-context 与哈基秘书，并预留 latest-status.json 供未来自研挂件联动。",
   "suggestedPrompts": [
     "检查我当前对话的上下文水位与缓存命中率",
     "调整 ~/.agy-ctx-guard/config.json 的舒适上限与预警阈值",

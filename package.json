@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "private": true,
-  "description": "Google Antigravity 零依赖上下文水位自动提醒插件（上下文哨兵）",
+  "description": "Google Antigravity 零依赖上下文水位自动提醒插件（哈基的上下文哨兵）",
   "scripts": {
     "test": "node --test test/all.test.mjs",
     "install:plugin": "node scripts/install.mjs"
