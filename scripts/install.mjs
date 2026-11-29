@@ -15,7 +15,7 @@ function parseArgs(argv) {
     if (!['--target', '--data-dir'].includes(arg) || !argv[i + 1]?.trim() || argv[i + 1].startsWith('--')) {
       throw new Error('安装参数无效，请使用 --target 路径 或 --data-dir 路径。');
     }
-    const value = path.resolve(argv[++i]);
+    const value = argv[++i];
     if (arg === '--target') targetDir = value;
     else dataDir = value;
   }
@@ -25,6 +25,41 @@ function parseArgs(argv) {
 function within(root, candidate) {
   const rel = path.relative(root, candidate);
   return !rel || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
+}
+
+function resolveInstallDir(dir) {
+  if (
+    process.platform === 'win32' &&
+    (/^\\\\[?.]\\/.test(path.normalize(dir)) || /^[A-Za-z]:(?![\\/])/.test(dir))
+  ) {
+    throw new Error('安装目录或数据目录不能使用 Windows 设备路径或盘符相对路径。');
+  }
+  return path.resolve(dir);
+}
+
+// 用已有祖先的实际位置检查尚未创建的安装/数据子目录。
+function physicalPath(dir) {
+  try {
+    return fs.realpathSync.native(dir);
+  } catch (err) {
+    const parent = path.dirname(dir);
+    if (err.code !== 'ENOENT' || parent === dir) throw err;
+    if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error('安装路径中有指向不存在位置的目录链接，请先确认链接目标。');
+    }
+    return path.join(physicalPath(parent), path.basename(dir));
+  }
+}
+
+function checkIndependentDirs(source, target, data) {
+  if ([target, data].some((dir) => dir === path.parse(dir).root)) {
+    throw new Error('安装目录或数据目录不能为磁盘根目录。');
+  }
+  for (const [a, b] of [[source, target], [source, data], [target, data]]) {
+    if (within(a, b) || within(b, a)) {
+      throw new Error('插件源码目录、安装目录与数据目录必须相互独立。');
+    }
+  }
 }
 
 function checkChildSymlink(rootDir, relativePath) {
@@ -86,16 +121,52 @@ function readHooksJson(filePath) {
  */
 export function formatHookCommand(execPath, relativeScript) {
   function quote(arg) {
-    if (/^[\w./:\\-]+$/.test(arg)) return arg;
     if (process.platform === 'win32') {
+      if (/^[\w./:\\-]+$/.test(arg)) return arg;
       if (/[%!"\r\n]/.test(arg)) {
         throw new Error('Hook 命令路径包含宿主命令行无法安全转义的字符。');
       }
       return `"${arg}"`;
     }
+    if (/^[\w./:-]+$/.test(arg)) return arg;
     return `'${arg.replaceAll("'", "'\\''")}'`;
   }
   return `${quote(execPath)} ${quote(relativeScript)}`;
+}
+
+// 旧安装器写入 node 或当时 Node 可执行文件的绝对路径，均只带这个脚本参数。
+function isInstalledCommand(command, script, current) {
+  if (command === current || command === `node ${script}`) return true;
+  const suffix = ' ' + script;
+  if (typeof command !== 'string' || !command.endsWith(suffix)) return false;
+  const word = command.slice(0, -suffix.length);
+  let executable = word;
+  if (process.platform === 'win32' && word.startsWith('"') && word.endsWith('"')) {
+    executable = word.slice(1, -1);
+  } else if (process.platform !== 'win32' && word.startsWith("'") && word.endsWith("'")) {
+    executable = word.slice(1, -1).replaceAll("'\\''", "'");
+  }
+  if (!path.isAbsolute(executable) || !/^node(?:\.exe)?$/i.test(path.basename(executable))) return false;
+  // 格式化回原命令才认领，避免错认有包装器、额外参数或其他 shell 语句的命令。
+  if (process.platform === 'win32' && /[%!"\r\n]/.test(executable)) return false;
+  return formatHookCommand(executable, script) === command ||
+    (process.platform !== 'win32' && /^[\w./:\\-]+$/.test(word));
+}
+
+function mergeHookEvent(group, event, script) {
+  const entries = Object.hasOwn(group, event) ? group[event] : [];
+  if (!Array.isArray(entries)) {
+    throw new Error(`已有 hooks.json 中的 ${event} 格式无效，原文件已保留。`);
+  }
+  const command = formatHookCommand(process.execPath, script);
+  let found = false;
+  const merged = entries.map((entry) => {
+    if (entry?.type !== 'command' || !isInstalledCommand(entry.command, script, command)) return entry;
+    found = true;
+    return { timeout: 5, ...entry, command };
+  });
+  if (!found) merged.push({ type: 'command', command, timeout: 5 });
+  return merged;
 }
 
 /**
@@ -103,30 +174,18 @@ export function formatHookCommand(execPath, relativeScript) {
  * @param {{ targetDir?: string, dataDir?: string }} [opts]
  */
 export function installPlugin(opts = {}) {
-  const targetDir = path.resolve(opts.targetDir || path.join(os.homedir(), '.gemini', 'config', 'plugins', 'agy-ctx-guard'));
-  const dataDir = path.resolve(opts.dataDir || path.join(os.homedir(), '.agy-ctx-guard'));
+  const targetDir = resolveInstallDir(opts.targetDir || path.join(os.homedir(), '.gemini', 'config', 'plugins', 'agy-ctx-guard'));
+  const dataDir = resolveInstallDir(opts.dataDir || path.join(os.homedir(), '.agy-ctx-guard'));
 
-  for (const dir of [targetDir, dataDir]) {
-    if (dir === path.parse(dir).root) {
-      throw new Error('安装目录或数据目录不能为磁盘根目录。');
-    }
-  }
-  if (
-    within(targetDir, REPO_ROOT) ||
-    within(REPO_ROOT, targetDir) ||
-    within(dataDir, targetDir) ||
-    within(targetDir, dataDir) ||
-    within(REPO_ROOT, dataDir) ||
-    within(dataDir, REPO_ROOT)
-  ) {
-    throw new Error('插件源码目录、安装目录与数据目录必须相互独立。');
-  }
+  checkIndependentDirs(REPO_ROOT, targetDir, dataDir);
+  checkIndependentDirs(physicalPath(REPO_ROOT), physicalPath(targetDir), physicalPath(dataDir));
 
   const targetStat = fs.statSync(targetDir, { throwIfNoEntry: false });
   if (targetStat && !targetStat.isDirectory()) {
     throw new Error('目标安装路径已存在且不是目录。');
   }
   if (fs.existsSync(targetDir) && fs.readdirSync(targetDir).length > 0) {
+    checkChildSymlink(targetDir, 'plugin.json');
     const manifestPath = path.join(targetDir, 'plugin.json');
     let manifest = null;
     try {
@@ -147,34 +206,29 @@ export function installPlugin(opts = {}) {
 
   const hooksPath = path.join(targetDir, 'hooks.json');
   const existingHooks = readHooksJson(hooksPath);
+  const group = Object.hasOwn(existingHooks, 'agy-ctx-guard') ? existingHooks['agy-ctx-guard'] : {};
+  if (!group || typeof group !== 'object' || Array.isArray(group)) {
+    throw new Error('已有 hooks.json 中的 agy-ctx-guard 格式无效，原文件已保留。');
+  }
 
   const hooksConfig = {
     ...existingHooks,
     'agy-ctx-guard': {
-      PreInvocation: [
-        {
-          type: 'command',
-          command: formatHookCommand(process.execPath, 'scripts/hook-pre-invocation.mjs'),
-          timeout: 5,
-        },
-      ],
-      Stop: [
-        {
-          type: 'command',
-          command: formatHookCommand(process.execPath, 'scripts/hook-stop.mjs'),
-          timeout: 5,
-        },
-      ],
+      ...group,
+      PreInvocation: mergeHookEvent(group, 'PreInvocation', 'scripts/hook-pre-invocation.mjs'),
+      Stop: mergeHookEvent(group, 'Stop', 'scripts/hook-stop.mjs'),
     },
   };
 
   ensureDataDir(dataDir);
+  // getDataDir 会 trim 外部覆写，分隔符可保留安装目录名末尾的合法空白。
+  const installedHome = /\s$/.test(dataDir) ? dataDir + path.sep : dataDir;
   for (const rel of files) {
     const src = path.join(REPO_ROOT, rel);
     const dst = path.join(targetDir, rel);
     if (rel.startsWith('scripts/hook-')) {
       const content = fs.readFileSync(src, 'utf8');
-      const injected = `process.env.AGY_CTX_GUARD_HOME = process.env.AGY_CTX_GUARD_HOME || ${JSON.stringify(dataDir)};\n${content}`;
+      const injected = `if (!process.env.AGY_CTX_GUARD_HOME?.trim()) process.env.AGY_CTX_GUARD_HOME = ${JSON.stringify(installedHome)};\n${content}`;
       atomicWriteFile(dst, injected);
     } else {
       atomicWriteFile(dst, fs.readFileSync(src));

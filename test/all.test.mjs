@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,12 +20,37 @@ import { readHookStdin } from '../lib/hook-io.mjs';
 import { readLatestContextMetrics } from '../lib/transcript.mjs';
 import { evaluateContextGuard, recordStopTelemetry } from '../lib/guard.mjs';
 import { installPlugin } from '../scripts/install.mjs';
+import '../regression/install.mjs';
+import '../regression/state.mjs';
+import '../regression/transcript.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
+
+// 自动探测集成插件的用例及其子进程共用一个临时用户目录。
+const homeEnv = ['HOME', 'USERPROFILE', 'AGY_CTX_GUARD_HOME', 'CLOUD_CODE_URL'];
+let previousEnv;
+let testHome;
+before(() => {
+  previousEnv = Object.fromEntries(homeEnv.map((key) => [key, process.env[key]]));
+  testHome = makeTempDir('agy-test-home-');
+  process.env.HOME = testHome;
+  process.env.USERPROFILE = testHome;
+  process.env.AGY_CTX_GUARD_HOME = path.join(testHome, 'data');
+  delete process.env.CLOUD_CODE_URL;
+});
+
+after(() => {
+  if (!testHome) return;
+  for (const key of homeEnv) {
+    if (previousEnv[key] === undefined) delete process.env[key];
+    else process.env[key] = previousEnv[key];
+  }
+  fs.rmSync(testHome, { recursive: true, force: true });
+});
 
 function writeTranscriptLines(filePath, lines) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
