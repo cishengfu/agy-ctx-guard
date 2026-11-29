@@ -8,12 +8,15 @@ import { fileURLToPath } from 'node:url';
 
 import {
   DEFAULT_CONFIG,
+  atomicWriteFile,
   ensureDataDir,
+  getDataDir,
   readConfig,
   readState,
   resolveModelBudget,
   writeState,
 } from '../lib/config.mjs';
+import { readHookStdin } from '../lib/hook-io.mjs';
 import { readLatestContextMetrics } from '../lib/transcript.mjs';
 import { evaluateContextGuard, recordStopTelemetry } from '../lib/guard.mjs';
 import { installPlugin } from '../scripts/install.mjs';
@@ -459,6 +462,110 @@ test('install.mjs 端到端: 安装完整插件且二次升级不覆盖已有 co
     installPlugin({ targetDir: pluginDir, dataDir });
     const afterCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     assert.equal(afterCfg.comfortCap, 350000);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('audit加固: atomicWriteFile 失败保原文件/清理临时文件；ensureDataDir 不覆盖；路径与超大 stdin 防护', async (t) => {
+  const root = makeTempDir('agy-ctx-audit-');
+  try {
+    const target = path.join(root, 'state.json');
+    fs.writeFileSync(target, '{"kept":true}\n', 'utf8');
+    t.mock.method(fs, 'renameSync', () => {
+      throw Object.assign(new Error('simulated rename EIO'), { code: 'EIO' });
+    });
+    assert.throws(() => atomicWriteFile(target, '{"broken":true}'), /simulated rename EIO/);
+    assert.equal(fs.readFileSync(target, 'utf8'), '{"kept":true}\n');
+    assert.deepEqual(fs.readdirSync(root), ['state.json']);
+    t.mock.restoreAll();
+
+    // ensureDataDir 不覆盖已有配置
+    const dataDir = path.join(root, 'data');
+    ensureDataDir(dataDir);
+    const cfgPath = path.join(dataDir, 'config.json');
+    fs.writeFileSync(cfgPath, JSON.stringify({ comfortCap: 250000 }), 'utf8');
+    ensureDataDir(dataDir);
+    assert.equal(JSON.parse(fs.readFileSync(cfgPath, 'utf8')).comfortCap, 250000);
+
+    // transcript 拒绝目录路径与设备路径
+    assert.equal(readLatestContextMetrics(root), null);
+    if (process.platform === 'win32') {
+      assert.equal(readLatestContextMetrics('\\\\?\\' + path.join(root, 'tr.jsonl')), null);
+      const oldHome = process.env.AGY_CTX_GUARD_HOME;
+      try {
+        process.env.AGY_CTX_GUARD_HOME = 'C:relative';
+        assert.throws(() => getDataDir(), /设备路径|相对路径/);
+      } finally {
+        if (oldHome === undefined) delete process.env.AGY_CTX_GUARD_HOME;
+        else process.env.AGY_CTX_GUARD_HOME = oldHome;
+      }
+    }
+
+    // 超大 stdin 安全截断返回 {}（子进程验证避免污染当前进程 stdin）
+    const bigChild = await new Promise((resolve, reject) => {
+      const hookIoUrl = new URL('../lib/hook-io.mjs', import.meta.url).href;
+      const child = spawn(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `import { readHookStdin } from ${JSON.stringify(hookIoUrl)}; const p = await readHookStdin(800); process.stdout.write(JSON.stringify(p));`,
+        ],
+        { stdio: ['pipe', 'pipe', 'pipe'] }
+      );
+      let stdout = '';
+      child.stdout.on('data', (d) => (stdout += d));
+      child.on('error', reject);
+      child.on('exit', (code) => resolve({ code, stdout }));
+      child.stdin.write('{"pad":"' + 'x'.repeat(2 * 1024 * 1024 + 128) + '"}');
+      child.stdin.end();
+    });
+    assert.equal(bigChild.code, 0);
+    assert.deepEqual(JSON.parse(bigChild.stdout), {});
+  } finally {
+    t.mock.restoreAll();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('audit加固: installPlugin 拒绝无关目录/重叠/损坏hooks.json，保留其他插件hook，允许Junction并生效--data-dir', () => {
+  const root = makeTempDir('agy-ctx-install-audit-');
+  try {
+    const otherPlugin = path.join(root, 'other-plugin');
+    const dataDir = path.join(root, 'data');
+    fs.mkdirSync(otherPlugin);
+    fs.writeFileSync(path.join(otherPlugin, 'plugin.json'), '{"name":"other"}');
+    assert.throws(() => installPlugin({ targetDir: otherPlugin, dataDir }), /不属于 agy-ctx-guard/);
+
+    // 拒绝目录重叠
+    const overlapTarget = path.join(root, 'overlap');
+    assert.throws(
+      () => installPlugin({ targetDir: overlapTarget, dataDir: path.join(overlapTarget, 'data') }),
+      /相互独立/
+    );
+
+    // 保留其他插件 hooks.json，拒绝损坏 hooks.json
+    const targetDir = path.join(root, 'target-real');
+    fs.mkdirSync(targetDir);
+    const hooksPath = path.join(targetDir, 'hooks.json');
+    fs.writeFileSync(path.join(targetDir, 'plugin.json'), '{"name":"agy-ctx-guard"}');
+    fs.writeFileSync(hooksPath, '{broken hooks');
+    assert.throws(() => installPlugin({ targetDir, dataDir }), /损坏/);
+    assert.equal(fs.readFileSync(hooksPath, 'utf8'), '{broken hooks');
+
+    fs.writeFileSync(hooksPath, JSON.stringify({ 'other-plugin': { Stop: [{ type: 'command', command: 'echo 1' }] } }));
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+    const junctionTarget = path.join(root, 'junction-target');
+    fs.symlinkSync(targetDir, junctionTarget, linkType);
+    installPlugin({ targetDir: junctionTarget, dataDir });
+    const mergedHooks = JSON.parse(fs.readFileSync(hooksPath, 'utf8'));
+    assert.ok(mergedHooks['other-plugin']);
+    assert.ok(mergedHooks['agy-ctx-guard'].PreInvocation[0].command.includes('hook-pre-invocation.mjs'));
+
+    // 安装后的 hook 在未传 AGY_CTX_GUARD_HOME 时默认指向自定义 --data-dir
+    const installedHook = fs.readFileSync(path.join(targetDir, 'scripts', 'hook-pre-invocation.mjs'), 'utf8');
+    assert.ok(installedHook.includes(JSON.stringify(path.resolve(dataDir))));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
