@@ -3,14 +3,14 @@
   <h1>哈基的上下文哨兵 · AGY Context Guard</h1>
   <p>零依赖、零常驻进程的 <strong>Google Antigravity</strong> 上下文水位自动提醒插件</p>
   <p>
-    <img src="https://img.shields.io/badge/version-v0.1.0-blue?style=flat-square" alt="version" />
+    <img src="https://img.shields.io/badge/version-v0.2.0-blue?style=flat-square" alt="version" />
     <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="license" />
     <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square" alt="node" />
     <img src="https://img.shields.io/badge/deps-zero-purple?style=flat-square" alt="zero-deps" />
   </p>
 </div>
 
-在长对话开始变慢、高倍消耗额度与稀释注意力之前，自动读出真实 Token 水位并在对话框里分档预警，帮你踩准执行 `/compact`、调用 `billion-context` 或开新会话接力的最佳时机。
+在长对话开始变慢、高倍消耗额度与稀释注意力之前，自动读出真实 Token 水位并在对话框里分档预警，优先引导 **3 要素交接单开新会话**（保护 Prompt Cache、不丢行级细节），并将 `/compact` 或 `billion-context` 作为留在当前窗口的最后兜底；同时内置零依赖插件常驻开销体检工具。
 
 > 📖 延伸阅读：[详细原理、装与没装对照与大白话指南（docs/GUIDE.md）](./docs/GUIDE.md)
 
@@ -23,17 +23,20 @@
    - 默认采用 `deliveryMode: "ai"`（经实机验证 100% 兼容 Antigravity `PreInvocation` 协议）：仅在跨入黄/橙/红档的必要节点注入约 60 字精确指标通知 AI 在回答末尾附带醒目引用条，绿灯期与工具循环零注入；同时保留 `"hybrid"` 模式可按需尝试 `metadata.user_markdown` 内联条；
    - **绿灯（<60%）**：静默零打扰；
    - **黄灯（≥60%）**：首次进区或再涨 10% 时温和提醒；
-   - **橙灯（≥75%）**：进区、再涨 8% 或每隔 3 轮提醒收口；
-   - **红灯（≥90%）**：**每轮新用户输入**必提醒，且每隔 2 轮催促 AI 顺手整理 2–3 行简明交接以便立刻开新会话或压缩。
+   - **橙灯（≥75%）**：进区、再涨 8% 或每隔 3 轮提醒写好 **3 要素交接（目标 / 已确认决定 / 准确文件路径）** 后新开会话，避免过早压缩打断缓存，`/compact` 降为兜底；
+   - **红灯（≥90%）**：**每轮新用户输入**必提醒立即开新窗交接，且每隔 2 轮催促 AI 顺手附上 3 要素简明现状交接，仅无法换窗时再执行 `/compact` 兜底。
 3. **精准实测读数 + 单轮防刷屏**：
    - 只读读取会话 `transcript` 尾部最新 `PLANNER_RESPONSE` 的真实 `input_tokens + cache_read_tokens` 与缓存命中率；
    - 同一次用户输入触发多步工具调用时不会连环刷屏，仅跨档升级才补充提示；
    - 检测到上下文被 `/compact` 或 `billion-context` 释放回落（降至高位 65% 以下）时自动重置档位并提示回落。
-4. **生态联动与未来扩展预留**：
+4. **插件常驻开销与风险审计（`v0.2.0` 新增）**：
+   - 零依赖、只读扫描 `~/.gemini/config/plugins/`，统计各插件 `rules/*.md` 估算 Token、MCP Server 名称数量（绝不读取或打印 env/密钥）、Hook 事件、Skills 与 `agents/` 自定义 Agent（及时拦截 4 倍扣额风险）；
+   - 支持 `--json`、`--plugins-dir <path>` 与 `--budget <num>` 方便脚本集成。
+5. **生态联动与未来扩展预留**：
    - 自动检测本机是否安装 `agy-memory`（哈基秘书）或开启 `billion-context`，按环境生成贴合的行动建议；
    - 每次对话预调用与结束时原子写入 `~/.agy-ctx-guard/latest-status.json`（含准确 Token、缓存命中率、双百分比与档位），预留给未来桌面/侧栏挂件直接读取。
 
-## 快速安装
+## 快速安装与体检
 
 > 🤖 **懒人一键安装**：直接把下面这句话发给 Antigravity，让 Agent 替你克隆、验测并装好：
 > ```text
@@ -46,6 +49,9 @@ node --test test/all.test.mjs
 
 # 安装到 ~/.gemini/config/plugins/agy-ctx-guard 并幂等初始化 ~/.agy-ctx-guard/config.json
 node scripts/install.mjs
+
+# 运行零依赖插件常驻开销与 4 倍扣额风险审计（支持 --json）
+node scripts/audit.mjs
 ```
 
 安装后可在 Antigravity 的 **Customizations / Plugins** 中看到 **`哈基的上下文哨兵 · AGY Context Guard`**，新开会话自动生效。

@@ -1,11 +1,12 @@
 {
   "name": "agy-ctx-guard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
-  "description": "Google Antigravity 零依赖上下文水位自动提醒插件（哈基的上下文哨兵）",
+  "description": "Google Antigravity 零依赖上下文水位自动提醒与插件开销审计插件（哈基的上下文哨兵）",
   "scripts": {
     "test": "node --test test/all.test.mjs",
+    "audit": "node scripts/audit.mjs",
     "install:plugin": "node scripts/install.mjs"
   }
 }

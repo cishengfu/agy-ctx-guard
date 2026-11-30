@@ -19,6 +19,7 @@ import {
 import { readHookStdin } from '../lib/hook-io.mjs';
 import { readLatestContextMetrics } from '../lib/transcript.mjs';
 import { evaluateContextGuard, recordStopTelemetry } from '../lib/guard.mjs';
+import { auditInstalledPlugins, estimateTokens, formatAuditReport } from '../lib/audit.mjs';
 import { installPlugin } from '../scripts/install.mjs';
 import '../regression/install.mjs';
 import '../regression/state.mjs';
@@ -195,6 +196,8 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     assert.equal(res.userMarkdown, '');
     assert.match(res.aiNotice, /308\.0K/);
     assert.match(res.aiNotice, /billion-context/);
+    assert.match(res.aiNotice, /3 要素/);
+    assert.match(res.aiNotice, /兜底/);
 
     // 4. 红灯 (366K / 400K = 91.5%) -> 每轮必提醒，每 2 轮附交接要求
     writeTranscriptLines(trPath, [userStep(14), plannerStep(16, 'gemini-4-neon-high', 6000, 360000)]);
@@ -206,6 +209,8 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     assert.equal(res.level, 'red');
     assert.equal(res.emit, true);
     assert.match(res.aiNotice, /366\.0K/);
+    assert.match(res.aiNotice, /3 要素/);
+    assert.match(res.aiNotice, /兜底/);
     assert.match(res.aiNotice, /简明现状交接/);
 
     writeTranscriptLines(trPath, [userStep(18), plannerStep(20, 'gemini-4-neon-high', 6000, 368000)]);
@@ -473,6 +478,8 @@ test('install.mjs 端到端: 安装完整插件且二次升级不覆盖已有 co
     assert.equal(fs.existsSync(path.join(r1.targetDir, 'plugin.json')), true);
     assert.equal(fs.existsSync(path.join(r1.targetDir, 'hooks.json')), true);
     assert.equal(fs.existsSync(path.join(r1.targetDir, 'scripts', 'hook-pre-invocation.mjs')), true);
+    assert.equal(fs.existsSync(path.join(r1.targetDir, 'scripts', 'audit.mjs')), true);
+    assert.equal(fs.existsSync(path.join(r1.targetDir, 'lib', 'audit.mjs')), true);
     assert.equal(fs.existsSync(path.join(r1.dataDir, 'config.json')), true);
 
     const hooksObj = JSON.parse(fs.readFileSync(path.join(r1.targetDir, 'hooks.json'), 'utf8'));
@@ -591,6 +598,129 @@ test('audit加固: installPlugin 拒绝无关目录/重叠/损坏hooks.json，�
     // 安装后的 hook 在未传 AGY_CTX_GUARD_HOME 时默认指向自定义 --data-dir
     const installedHook = fs.readFileSync(path.join(targetDir, 'scripts', 'hook-pre-invocation.mjs'), 'utf8');
     assert.ok(installedHook.includes(JSON.stringify(path.resolve(dataDir))));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('audit: 插件开销与 4 倍扣额审计（不泄露凭据、跳过符号链接、容错坏清单）', async () => {
+  const root = makeTempDir('agy-ctx-audit-plugins-');
+  try {
+    const pluginsDir = path.join(root, 'plugins');
+    fs.mkdirSync(pluginsDir, { recursive: true });
+
+    // 1. 正常带 rules + mcpServers + hooks + skills 的插件（env 含绝密字段用于验证不泄露）
+    const p1 = path.join(pluginsDir, 'plugin-alpha');
+    fs.mkdirSync(path.join(p1, 'rules', 'nested'), { recursive: true });
+    fs.mkdirSync(path.join(p1, 'skills', 'demo-skill'), { recursive: true });
+    fs.writeFileSync(
+      path.join(p1, 'plugin.json'),
+      JSON.stringify({
+        name: 'plugin-alpha',
+        displayName: 'Alpha 插件',
+        version: '1.2.0',
+        mcpServers: {
+          alphaMcp: { command: 'node', env: { API_KEY: 'SECRET_TOKEN_XYZ' } },
+        },
+      }),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(p1, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          extraMcp: { url: 'https://example.com', headers: { Authorization: 'Bearer SECRET_TOKEN_XYZ' } },
+          alphaMcp: { command: 'node' },
+        },
+      }),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(p1, 'hooks.json'),
+      JSON.stringify({ 'plugin-alpha': { PreInvocation: [{ type: 'command', command: 'echo 1' }], Stop: [] } }),
+      'utf8'
+    );
+    fs.writeFileSync(path.join(p1, 'rules', 'AGENTS.md'), '核心红线十个中文字', 'utf8');
+    fs.writeFileSync(path.join(p1, 'rules', 'nested', 'extra.md'), 'abcd1234', 'utf8');
+    fs.writeFileSync(path.join(p1, 'skills', 'demo-skill', 'SKILL.md'), '# Demo Skill', 'utf8');
+
+    // 2. 带 agents/ 自定义 Agent（4 倍扣额风险）+ 损坏 plugin.json 的插件
+    const p2 = path.join(pluginsDir, 'plugin-beta');
+    fs.mkdirSync(path.join(p2, 'agents'), { recursive: true });
+    fs.writeFileSync(path.join(p2, 'plugin.json'), '{broken-json', 'utf8');
+    fs.writeFileSync(path.join(p2, 'agents', 'reviewer.md'), '# custom agent', 'utf8');
+    fs.writeFileSync(path.join(p2, 'hooks.json'), JSON.stringify({ SessionStart: [{ type: 'command', command: 'echo 2' }] }), 'utf8');
+
+    // 3. 符号链接防逃逸（外部秘密规则文件不应被计入）
+    const outsideFile = path.join(root, 'outside.md');
+    fs.writeFileSync(outsideFile, '外部机密文件'.repeat(50), 'utf8');
+    try {
+      fs.symlinkSync(outsideFile, path.join(p1, 'rules', 'link.md'));
+    } catch (err) {
+      if (!['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP'].includes(err.code)) throw err;
+    }
+
+    assert.equal(estimateTokens(''), 0);
+    assert.equal(estimateTokens('测试ab'), Math.ceil(2 * 0.7 + 2 * 0.25));
+
+    const report = auditInstalledPlugins(pluginsDir, { budgetTokens: 10000 });
+    assert.equal(report.exists, true);
+    assert.equal(report.totals.pluginCount, 2);
+    assert.equal(report.totals.totalRuleFiles, 2);
+    assert.equal(report.totals.totalMcpServers, 2);
+    assert.equal(report.totals.totalHookPlugins, 2);
+    assert.equal(report.totals.totalSkills, 1);
+    assert.equal(report.totals.customAgentWarnings.length, 1);
+    assert.equal(report.totals.customAgentWarnings[0].dirName, 'plugin-beta');
+
+    const alpha = report.plugins.find((p) => p.dirName === 'plugin-alpha');
+    assert.deepEqual(alpha.mcpServers, ['alphaMcp', 'extraMcp']);
+    assert.deepEqual(alpha.hooks, ['PreInvocation', 'Stop']);
+    assert.deepEqual(alpha.skills, ['demo-skill']);
+    assert.equal(alpha.rules.fileList.includes('link.md'), false);
+
+    const beta = report.plugins.find((p) => p.dirName === 'plugin-beta');
+    assert.ok(beta.manifestError);
+    assert.equal(beta.customAgents.hasCustomAgents, true);
+    assert.deepEqual(beta.hooks, ['SessionStart']);
+
+    const serialized = JSON.stringify(report);
+    assert.equal(serialized.includes('SECRET_TOKEN_XYZ'), false);
+
+    const formatted = formatAuditReport(report);
+    assert.match(formatted, /4 倍扣额风险告警/);
+    assert.match(formatted, /plugin-beta/);
+    assert.equal(formatted.includes('SECRET_TOKEN_XYZ'), false);
+
+    // 不存在的目录返回空报告
+    const missing = auditInstalledPlugins(path.join(root, 'non-existent'));
+    assert.equal(missing.exists, false);
+    assert.equal(missing.totals.pluginCount, 0);
+
+    // 子进程 CLI --json 验证
+    const cliScript = path.join(REPO_ROOT, 'scripts', 'audit.mjs');
+    await new Promise((resolve, reject) => {
+      const cliRes = spawn(process.execPath, [cliScript, '--plugins-dir', pluginsDir, '--json'], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      cliRes.stdout.on('data', (d) => (stdout += d));
+      cliRes.stderr.on('data', (d) => (stderr += d));
+      cliRes.on('error', reject);
+      cliRes.on('exit', (code) => {
+        try {
+          assert.equal(code, 0, stderr);
+          const parsed = JSON.parse(stdout);
+          assert.equal(parsed.totals.pluginCount, 2);
+          assert.equal(parsed.totals.customAgentWarnings.length, 1);
+          assert.equal(stdout.includes('SECRET_TOKEN_XYZ'), false);
+          resolve();
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

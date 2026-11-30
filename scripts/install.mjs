@@ -89,7 +89,7 @@ function collectInstallFiles() {
   if (fs.statSync(path.join(REPO_ROOT, 'assets'), { throwIfNoEntry: false })?.isDirectory()) {
     visit('assets');
   }
-  for (const scriptName of ['hook-pre-invocation.mjs', 'hook-stop.mjs']) {
+  for (const scriptName of ['hook-pre-invocation.mjs', 'hook-stop.mjs', 'audit.mjs']) {
     files.push(`scripts/${scriptName}`);
   }
   return files;
