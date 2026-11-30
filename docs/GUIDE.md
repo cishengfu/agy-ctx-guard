@@ -1,4 +1,4 @@
-# 上下文哨兵 · AGY Context Guard 详细指南（原理、对照与大白话翻译）
+# 哈基的上下文哨兵 · AGY Context Guard 详细指南（原理、对照与大白话翻译）
 
 > 本文档面向所有 Google Antigravity 用户，介绍 **`agy-ctx-guard`**（v0.1.0）的设计初衷、**装上与没装的实际差异**、黄金舒适区双标尺原理，以及如何与 `/compact`、`billion-context` 和跨区记忆插件配合使用。
 
