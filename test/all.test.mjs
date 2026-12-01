@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -763,6 +763,27 @@ test('audit & install: 正确识别 mcp_config.json 且 resolveNodeRuntime 兼�
       'C:\\Fake\\Antigravity.exe'
     );
     assert.equal(agyMode.hookExecPath, 'agy-node');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('默认 ~/.agy-ctx-guard 安装不在 hook 脚本首行硬编码路径', () => {
+  const root = makeTempDir('agy-ctx-default-install-');
+  try {
+    const env = { ...process.env, HOME: root, USERPROFILE: root };
+    delete env.AGY_CTX_GUARD_HOME;
+    const targetDir = path.join(root, 'plugin-default');
+    const res = spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts', 'install.mjs'), '--target', targetDir], {
+      cwd: root,
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(res.status, 0, res.stderr);
+    for (const hookName of ['hook-pre-invocation.mjs', 'hook-stop.mjs']) {
+      const content = fs.readFileSync(path.join(targetDir, 'scripts', hookName), 'utf8');
+      assert.equal(content.includes('AGY_CTX_GUARD_HOME ='), false, `${hookName} 不应硬编码默认路径`);
+    }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

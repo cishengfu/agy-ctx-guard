@@ -51,6 +51,14 @@ function physicalPath(dir) {
   }
 }
 
+function isDefaultDataDir(dataDir) {
+  const actual = physicalPath(dataDir);
+  const expected = physicalPath(path.join(os.homedir(), '.agy-ctx-guard'));
+  return process.platform === 'win32'
+    ? actual.toLowerCase() === expected.toLowerCase()
+    : actual === expected;
+}
+
 function checkIndependentDirs(source, target, data) {
   if ([target, data].some((dir) => dir === path.parse(dir).root)) {
     throw new Error('安装目录或数据目录不能为磁盘根目录。');
@@ -245,10 +253,11 @@ export function installPlugin(opts = {}) {
   ensureDataDir(dataDir);
   // getDataDir 会 trim 外部覆写，分隔符可保留安装目录名末尾的合法空白。
   const installedHome = /\s$/.test(dataDir) ? dataDir + path.sep : dataDir;
+  const useDefaultDataDir = isDefaultDataDir(dataDir);
   for (const rel of files) {
     const src = path.join(REPO_ROOT, rel);
     const dst = path.join(targetDir, rel);
-    if (rel.startsWith('scripts/hook-')) {
+    if (rel.startsWith('scripts/hook-') && !useDefaultDataDir) {
       const content = fs.readFileSync(src, 'utf8');
       const injected = `if (!process.env.AGY_CTX_GUARD_HOME?.trim()) process.env.AGY_CTX_GUARD_HOME = ${JSON.stringify(installedHome)};\n${content}`;
       atomicWriteFile(dst, injected);
