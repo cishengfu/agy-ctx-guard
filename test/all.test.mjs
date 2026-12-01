@@ -146,6 +146,13 @@ test('transcript: 毫秒级读取真实 input_tokens + cache_read_tokens 并容�
   }
 });
 
+function assertTailQuoteFormat(aiNotice) {
+  assert.equal(aiNotice.includes('另起一行'), false);
+  assert.match(aiNotice, /仅限本轮一次性提醒/);
+  assert.match(aiNotice, /必须留一个空行独立成块/);
+  assert.equal(aiNotice.includes('\n\n> '), true);
+}
+
 test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 提醒 + 单轮防刷屏', () => {
   const dir = makeTempDir('agy-ctx-guard-ai-');
   try {
@@ -174,6 +181,7 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     assert.equal(res.userMarkdown, '');
     assert.match(res.aiNotice, /246\.0K/);
     assert.match(res.aiNotice, /水位过半/);
+    assertTailQuoteFormat(res.aiNotice);
 
     // 同轮工具调用不刷屏
     writeTranscriptLines(trPath, [
@@ -198,6 +206,7 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     assert.match(res.aiNotice, /billion-context/);
     assert.match(res.aiNotice, /3 要素/);
     assert.match(res.aiNotice, /兜底/);
+    assertTailQuoteFormat(res.aiNotice);
 
     // 4. 红灯 (366K / 400K = 91.5%) -> 每轮必提醒，每 2 轮附交接要求
     writeTranscriptLines(trPath, [userStep(14), plannerStep(16, 'gemini-4-neon-high', 6000, 360000)]);
@@ -212,6 +221,8 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     assert.match(res.aiNotice, /3 要素/);
     assert.match(res.aiNotice, /兜底/);
     assert.match(res.aiNotice, /简明现状交接/);
+    assert.equal(res.aiNotice.includes('。，'), false);
+    assertTailQuoteFormat(res.aiNotice);
 
     writeTranscriptLines(trPath, [userStep(18), plannerStep(20, 'gemini-4-neon-high', 6000, 368000)]);
     res = evaluateContextGuard(dir, { conversationId: convId, transcriptPath: trPath });
@@ -384,6 +395,7 @@ test('guard: 压缩回落检测重置状态 & Stop 遥测 & state 50 会话裁�
     assert.equal(rRelief.emit, true);
     assert.match(rRelief.aiNotice, /上下文已释放回落/);
     assert.equal(rRelief.userMarkdown, '');
+    assertTailQuoteFormat(rRelief.aiNotice);
 
     // Stop 静默更新 latest-status.json
     writeTranscriptLines(trPath, [

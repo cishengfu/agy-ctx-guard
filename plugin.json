@@ -1,7 +1,7 @@
 {
   "name": "agy-ctx-guard",
   "displayName": "哈基的上下文哨兵 · AGY Context Guard",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "logo": "assets/logo.png",
   "author": {
     "name": "cishengfu",

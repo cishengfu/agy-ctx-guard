@@ -3,7 +3,7 @@
   <h1>哈基的上下文哨兵 · AGY Context Guard</h1>
   <p>零依赖、零常驻进程的 <strong>Google Antigravity</strong> 上下文水位自动提醒插件</p>
   <p>
-    <img src="https://img.shields.io/badge/version-v0.2.0-blue?style=flat-square" alt="version" />
+    <img src="https://img.shields.io/badge/version-v0.2.1-blue?style=flat-square" alt="version" />
     <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="license" />
     <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square" alt="node" />
     <img src="https://img.shields.io/badge/deps-zero-purple?style=flat-square" alt="zero-deps" />

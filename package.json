@@ -1,6 +1,6 @@
 {
   "name": "agy-ctx-guard",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "private": true,
   "description": "Google Antigravity 零依赖上下文水位自动提醒与插件开销审计插件（哈基的上下文哨兵）",
