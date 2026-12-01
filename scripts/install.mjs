@@ -51,14 +51,6 @@ function physicalPath(dir) {
   }
 }
 
-function isDefaultDataDir(dataDir) {
-  const actual = physicalPath(dataDir);
-  const expected = physicalPath(path.join(os.homedir(), '.agy-ctx-guard'));
-  return process.platform === 'win32'
-    ? actual.toLowerCase() === expected.toLowerCase()
-    : actual === expected;
-}
-
 function checkIndependentDirs(source, target, data) {
   if ([target, data].some((dir) => dir === path.parse(dir).root)) {
     throw new Error('安装目录或数据目录不能为磁盘根目录。');
@@ -83,22 +75,31 @@ function checkChildSymlink(rootDir, relativePath) {
 }
 
 function collectInstallFiles() {
-  const files = ['plugin.json', 'README.md'];
-  const visit = (relDir) => {
-    const absDir = path.join(REPO_ROOT, relDir);
-    for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+  const files = [];
+  const sourceStat = rel => fs.lstatSync(path.join(REPO_ROOT, rel), { throwIfNoEntry: false });
+  function addFile(rel) {
+    if (!sourceStat(rel)?.isFile()) throw new Error(`插件源文件缺失或类型异常：${rel}`);
+    files.push(rel);
+  }
+  function visit(relDir, optional = false) {
+    const stat = sourceStat(relDir);
+    if (optional && !stat) return;
+    if (!stat?.isDirectory()) throw new Error(`插件源目录缺失或类型异常：${relDir}`);
+    for (const entry of fs.readdirSync(path.join(REPO_ROOT, relDir), { withFileTypes: true })) {
       const rel = `${relDir}/${entry.name}`;
       if (entry.isDirectory()) visit(rel);
       else if (entry.isFile()) files.push(rel);
       else throw new Error(`插件源文件异常：${rel}`);
     }
-  };
-  visit('lib');
-  if (fs.statSync(path.join(REPO_ROOT, 'assets'), { throwIfNoEntry: false })?.isDirectory()) {
-    visit('assets');
   }
-  for (const scriptName of ['hook-pre-invocation.mjs', 'hook-stop.mjs', 'audit.mjs']) {
-    files.push(`scripts/${scriptName}`);
+
+  addFile('plugin.json');
+  addFile('README.md');
+  visit('lib');
+  visit('assets', true);
+  if (!sourceStat('scripts')?.isDirectory()) throw new Error('插件源目录缺失或类型异常：scripts');
+  for (const name of ['hook-pre-invocation.mjs', 'hook-stop.mjs', 'audit.mjs']) {
+    addFile(`scripts/${name}`);
   }
   return files;
 }
@@ -214,8 +215,14 @@ export function installPlugin(opts = {}) {
     throw new Error('目标安装路径已存在且不是目录。');
   }
   if (fs.existsSync(targetDir) && fs.readdirSync(targetDir).length > 0) {
-    checkChildSymlink(targetDir, 'plugin.json');
     const manifestPath = path.join(targetDir, 'plugin.json');
+    const manifestStat = fs.lstatSync(manifestPath, { throwIfNoEntry: false });
+    if (manifestStat?.isSymbolicLink()) {
+      throw new Error('目标目录内包含符号链接（plugin.json），已停止安装。');
+    }
+    if (!manifestStat?.isFile()) {
+      throw new Error('非空安装目录缺少可核实归属的普通文件 plugin.json，已停止安装。');
+    }
     let manifest = null;
     try {
       manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -253,7 +260,12 @@ export function installPlugin(opts = {}) {
   ensureDataDir(dataDir);
   // getDataDir 会 trim 外部覆写，分隔符可保留安装目录名末尾的合法空白。
   const installedHome = /\s$/.test(dataDir) ? dataDir + path.sep : dataDir;
-  const useDefaultDataDir = isDefaultDataDir(dataDir);
+  // 显式选定的目录可能仅在安装当下与默认目录指向同一位置。
+  const defaultDataDir = path.resolve(os.homedir(), '.agy-ctx-guard');
+  const useDefaultDataDir =
+    process.platform === 'win32'
+      ? dataDir.toLowerCase() === defaultDataDir.toLowerCase()
+      : dataDir === defaultDataDir;
   for (const rel of files) {
     const src = path.join(REPO_ROOT, rel);
     const dst = path.join(targetDir, rel);

@@ -191,3 +191,141 @@ test('POSIX Hook 命令将合法的反斜杠文件名作为一个完整参数保
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, 'ok');
 });
+
+test('默认目录迁移后，已安装的 Hook 仍向显式选定的数据目录写入', (t) => {
+  const root = sandbox(t);
+  const targetDir = path.join(root, 'plugin');
+  const dataDir = path.join(root, '个人数据');
+  const defaultDir = path.join(root, '.agy-ctx-guard');
+  fs.mkdirSync(dataDir);
+  try {
+    fs.symlinkSync(dataDir, defaultDir, process.platform === 'win32' ? 'junction' : 'dir');
+  } catch (err) {
+    if (!['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP'].includes(err.code)) throw err;
+    return t.skip('当前环境无法创建临时目录链接。');
+  }
+
+  t.mock.method(os, 'homedir', () => root);
+  installPlugin({ targetDir, dataDir });
+  fs.renameSync(defaultDir, path.join(root, '旧默认目录链接'));
+  fs.mkdirSync(defaultDir);
+  runInstalledStop(root, targetDir, 'keep-custom-home', '');
+
+  assert.deepEqual(fs.readdirSync(defaultDir), []);
+  const snapshot = JSON.parse(fs.readFileSync(path.join(dataDir, 'latest-status.json'), 'utf8'));
+  assert.equal(snapshot.conversationId, 'keep-custom-home');
+});
+
+test('安装预检在读取异常源文件、遍历异常源目录或写入前停止', (t) => {
+  const root = sandbox(t);
+  const targetDir = path.join(root, 'plugin');
+  const dataDir = path.join(root, 'data');
+  const repo = path.dirname(path.dirname(installer));
+  const lstat = fs.lstatSync;
+  const read = fs.readFileSync;
+  const readdir = fs.readdirSync;
+  const invalidType = { isFile: () => false, isDirectory: () => false };
+  let invalidPath;
+  let accesses = 0;
+  t.mock.method(fs, 'lstatSync', function (file, ...args) {
+    if (file === invalidPath) return invalidType;
+    if (path.dirname(file) === invalidPath) accesses++;
+    return lstat.call(this, file, ...args);
+  });
+  t.mock.method(fs, 'readFileSync', function (file, ...args) {
+    if (file === invalidPath) accesses++;
+    return read.call(this, file, ...args);
+  });
+  t.mock.method(fs, 'readdirSync', function (dir, ...args) {
+    if (dir === invalidPath) accesses++;
+    return readdir.call(this, dir, ...args);
+  });
+
+  for (const rel of [
+    'plugin.json', 'README.md', 'lib', 'assets', 'scripts',
+    'scripts/hook-pre-invocation.mjs', 'scripts/hook-stop.mjs', 'scripts/audit.mjs',
+  ]) {
+    invalidPath = path.join(repo, rel);
+    assert.throws(() => installPlugin({ targetDir, dataDir }), /插件源.*类型异常/, rel);
+    assert.equal(accesses, 0, rel);
+    assert.deepEqual(fs.readdirSync(root), [], rel);
+  }
+});
+
+test('非空安装目标的身份清单须为普通文件，检查失败时不读取正文或初始化数据', (t) => {
+  const root = sandbox(t);
+  const targetDir = path.join(root, 'plugin');
+  const dataDir = path.join(root, 'data');
+  const manifest = path.join(targetDir, 'plugin.json');
+  fs.mkdirSync(targetDir);
+  fs.writeFileSync(manifest, '{"name":"agy-ctx-guard"}');
+  const lstat = fs.lstatSync;
+  const read = fs.readFileSync;
+  let manifestReads = 0;
+  t.mock.method(fs, 'lstatSync', function (file, ...args) {
+    if (file === manifest) return { isSymbolicLink: () => false, isFile: () => false };
+    return lstat.call(this, file, ...args);
+  });
+  t.mock.method(fs, 'readFileSync', function (file, ...args) {
+    if (file === manifest) manifestReads++;
+    return read.call(this, file, ...args);
+  });
+  assert.throws(() => installPlugin({ targetDir, dataDir }), /普通文件 plugin\.json/);
+  assert.equal(manifestReads, 0);
+  assert.deepEqual(fs.readdirSync(targetDir), ['plugin.json']);
+  assert.equal(fs.existsSync(dataDir), false);
+});
+
+for (const mode of ['node', 'agy-cmd', 'missing']) {
+  test(`Windows install.bat 单文件入口原样保留特殊路径参数与退出码 (${mode})`, { skip: process.platform !== 'win32' }, (t) => {
+    const tmp = fs.realpathSync(os.tmpdir());
+    const root = fs.mkdtempSync(path.join(tmp, 'ctx-bat-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const repoRoot = fileURLToPath(new URL('../', import.meta.url));
+    const plugin = path.join(root, '中文 安装包 ! %TEST_WORD% & (本机)');
+    const profile = path.join(root, '个人目录 & ! %TEST_WORD%');
+    const appData = path.join(profile, 'AppData', 'Roaming');
+    const bin = path.join(appData, 'Antigravity', 'bin');
+    const scriptDir = path.join(plugin, 'scripts');
+    fs.mkdirSync(scriptDir, { recursive: true });
+    fs.mkdirSync(bin, { recursive: true });
+    fs.copyFileSync(path.join(repoRoot, 'install.bat'), path.join(plugin, 'install.bat'));
+    fs.writeFileSync(
+      path.join(scriptDir, 'install.mjs'),
+      "import fs from 'node:fs';\nfs.writeFileSync(process.env.TEST_RECORD, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd() }));\nprocess.exitCode = Number(process.env.TEST_STATUS);\n"
+    );
+    if (mode === 'agy-cmd') {
+      fs.writeFileSync(path.join(bin, 'agy-node.cmd'), '@echo off\r\n"%TEST_NODE%" %*\r\nexit /b %errorlevel%\r\n');
+    }
+    const sys = process.env.SystemRoot;
+    const shell = path.join(sys, 'System32', 'cmd.exe');
+    const runtimeDir = mode === 'node' ? path.dirname(process.execPath) : root;
+    const status = mode === 'agy-cmd' ? 7 : 0;
+    const env = {
+      SystemRoot: sys, ComSpec: shell, Path: runtimeDir + ';' + path.dirname(shell), PATHEXT: '.COM;.EXE;.BAT;.CMD',
+      USERPROFILE: profile, HOME: profile, APPDATA: appData, LOCALAPPDATA: profile, TEMP: root, TMP: root,
+      TEST_NODE: process.execPath, TEST_RECORD: path.join(root, 'argv.json'), TEST_STATUS: String(status),
+      TEST_BATCH: path.join(plugin, 'install.bat'), TEST_WORD: 'ordinary',
+      TEST_TARGET: '相对位置\\中文 & (甲) ! %TEST_WORD%\\',
+      TEST_DATA: path.join(root, '哨兵 ! %TEST_WORD% & (乙)'),
+    };
+    const cli = mode === 'missing'
+      ? '"%TEST_BATCH%" --no-pause'
+      : '"%TEST_BATCH%" --target "%TEST_TARGET%" --no-pause --data-dir "%TEST_DATA%"';
+    const child = spawnSync(shell, ['/d', '/v:off', '/s', '/c', '"' + cli + '"'], {
+      cwd: root, env, encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true, timeout: 10000,
+    });
+    assert.ifError(child.error);
+    const out = child.stdout + child.stderr;
+    if (mode === 'missing') {
+      assert.equal(child.status, 1, out);
+      assert.match(out, /未检测到/);
+      assert.equal(fs.existsSync(env.TEST_RECORD), false);
+      return;
+    }
+    assert.equal(child.status, status, out);
+    const logged = JSON.parse(fs.readFileSync(env.TEST_RECORD, 'utf8'));
+    assert.deepEqual(logged.args, ['--target', env.TEST_TARGET, '--data-dir', env.TEST_DATA]);
+    assert.equal(logged.cwd, root);
+  });
+}

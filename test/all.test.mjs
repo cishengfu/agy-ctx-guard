@@ -659,7 +659,7 @@ test('audit: 插件开销与 4 倍扣额审计（不泄露凭据、跳过符号�
     // 2. 带 agents/ 自定义 Agent（4 倍扣额风险）+ 损坏 plugin.json 的插件
     const p2 = path.join(pluginsDir, 'plugin-beta');
     fs.mkdirSync(path.join(p2, 'agents'), { recursive: true });
-    fs.writeFileSync(path.join(p2, 'plugin.json'), '{broken-json', 'utf8');
+    fs.writeFileSync(path.join(p2, 'plugin.json'), '{"env":{"TOKEN":DEMO}}', 'utf8');
     fs.writeFileSync(path.join(p2, 'agents', 'reviewer.md'), '# custom agent', 'utf8');
     fs.writeFileSync(path.join(p2, 'hooks.json'), JSON.stringify({ SessionStart: [{ type: 'command', command: 'echo 2' }] }), 'utf8');
 
@@ -692,17 +692,19 @@ test('audit: 插件开销与 4 倍扣额审计（不泄露凭据、跳过符号�
     assert.equal(alpha.rules.fileList.includes('link.md'), false);
 
     const beta = report.plugins.find((p) => p.dirName === 'plugin-beta');
-    assert.ok(beta.manifestError);
+    assert.equal(beta.manifestError, 'JSON 格式无效');
     assert.equal(beta.customAgents.hasCustomAgents, true);
     assert.deepEqual(beta.hooks, ['SessionStart']);
 
     const serialized = JSON.stringify(report);
     assert.equal(serialized.includes('SECRET_TOKEN_XYZ'), false);
+    assert.equal(serialized.includes('DEMO'), false);
 
     const formatted = formatAuditReport(report);
     assert.match(formatted, /4 倍扣额风险告警/);
     assert.match(formatted, /plugin-beta/);
     assert.equal(formatted.includes('SECRET_TOKEN_XYZ'), false);
+    assert.equal(formatted.includes('DEMO'), false);
 
     // 不存在的目录返回空报告
     const missing = auditInstalledPlugins(path.join(root, 'non-existent'));
@@ -727,6 +729,7 @@ test('audit: 插件开销与 4 倍扣额审计（不泄露凭据、跳过符号�
           assert.equal(parsed.totals.pluginCount, 2);
           assert.equal(parsed.totals.customAgentWarnings.length, 1);
           assert.equal(stdout.includes('SECRET_TOKEN_XYZ'), false);
+          assert.equal(stdout.includes('DEMO'), false);
           resolve();
         } catch (e) {
           reject(e);
