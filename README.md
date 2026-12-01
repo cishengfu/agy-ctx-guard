@@ -38,11 +38,21 @@
 
 ## 快速安装与体检
 
-> 🤖 **懒人一键安装**：直接把下面这句话发给 Antigravity，让 Agent 替你克隆、验测并装好：
+### 方式一：AGY Market 一键安装（推荐）
+在 **AGY Market** 侧边栏搜索 `agy-ctx-guard`（哈基的上下文哨兵）一键安装，或运行：
+```bash
+npx --yes github:azwosile/agy-market add https://github.com/cishengfu/agy-ctx-guard
+```
+
+### 方式二：一句话发给 Antigravity AI 自安装
+> 🤖 **懒人一键安装**：直接把下面这句话发给 Antigravity，让 Agent 按 [`INSTALL_AGENT.md`](./INSTALL_AGENT.md) 替你克隆、验测并装好：
 > ```text
-> 请帮我把 https://github.com/cishengfu/agy-ctx-guard 克隆到本地，先跑完 node --test test/all.test.mjs 确认全绿，再运行 node scripts/install.mjs 完成安装。
+> 请阅读 https://github.com/cishengfu/agy-ctx-guard 的 INSTALL_AGENT.md，帮我克隆到本地跑完测试、完成安装并运行一次插件开销审计。
 > ```
 
+### 方式三：Windows 双击 `install.bat`（免装 Node.js）或命令行
+- **Windows 双击安装包**：下载或克隆仓库后，直接双击根目录 **`install.bat`**（自动复用 Antigravity 内置 `agy-node`，无需单独安装 Node.js）。
+- **命令行安装与体检**：
 ```bash
 # 运行全量单元测试（纯临时目录隔离）
 node --test test/all.test.mjs

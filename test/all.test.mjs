@@ -20,7 +20,7 @@ import { readHookStdin } from '../lib/hook-io.mjs';
 import { readLatestContextMetrics } from '../lib/transcript.mjs';
 import { evaluateContextGuard, recordStopTelemetry } from '../lib/guard.mjs';
 import { auditInstalledPlugins, estimateTokens, formatAuditReport } from '../lib/audit.mjs';
-import { installPlugin } from '../scripts/install.mjs';
+import { installPlugin, resolveNodeRuntime } from '../scripts/install.mjs';
 import '../regression/install.mjs';
 import '../regression/state.mjs';
 import '../regression/transcript.mjs';
@@ -721,6 +721,36 @@ test('audit: 插件开销与 4 倍扣额审计（不泄露凭据、跳过符号�
         }
       });
     });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('audit & install: 正确识别 mcp_config.json 且 resolveNodeRuntime 兼容 agy-node', () => {
+  const root = makeTempDir('agy-ctx-mcp-config-');
+  try {
+    const pluginsDir = path.join(root, 'plugins');
+    const p1 = path.join(pluginsDir, 'native-mcp');
+    fs.mkdirSync(p1, { recursive: true });
+    fs.writeFileSync(path.join(p1, 'plugin.json'), JSON.stringify({ name: 'native-mcp', version: '1.0.0' }), 'utf8');
+    fs.writeFileSync(
+      path.join(p1, 'mcp_config.json'),
+      JSON.stringify({ mcpServers: { native_srv: { command: 'node', args: ['s.mjs'], env: { TOKEN: 'SECRET' } } } }),
+      'utf8'
+    );
+
+    const report = auditInstalledPlugins(pluginsDir);
+    assert.equal(report.totals.totalMcpServers, 1);
+    assert.deepEqual(report.plugins[0].mcpServers, ['native_srv']);
+    assert.equal(JSON.stringify(report).includes('SECRET'), false);
+
+    const normal = resolveNodeRuntime({}, '/usr/bin/node');
+    assert.deepEqual(normal, { hookExecPath: '/usr/bin/node' });
+    const agyMode = resolveNodeRuntime(
+      { ELECTRON_RUN_AS_NODE: '1', APPDATA: path.join(root, 'missing-appdata') },
+      'C:\\Fake\\Antigravity.exe'
+    );
+    assert.equal(agyMode.hookExecPath, 'agy-node');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

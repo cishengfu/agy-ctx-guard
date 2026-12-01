@@ -134,9 +134,30 @@ export function formatHookCommand(execPath, relativeScript) {
   return `${quote(execPath)} ${quote(relativeScript)}`;
 }
 
-// 旧安装器写入 node 或当时 Node 可执行文件的绝对路径，均只带这个脚本参数。
+/**
+ * 解析当前 Node 运行时（兼容普通 node 与 Antigravity 内置 agy-node）。
+ * @param {NodeJS.ProcessEnv} [env]
+ * @param {string} [execPath]
+ */
+export function resolveNodeRuntime(env = process.env, execPath = process.execPath) {
+  if (env?.ELECTRON_RUN_AS_NODE !== '1') {
+    return { hookExecPath: execPath };
+  }
+  let hookExecPath = 'agy-node';
+  if (process.platform === 'win32') {
+    const appData = env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+    const candidate = path.join(appData, 'Antigravity', 'bin', 'agy-node.cmd');
+    const stat = fs.lstatSync(candidate, { throwIfNoEntry: false });
+    if (stat && !stat.isSymbolicLink() && stat.isFile()) {
+      hookExecPath = candidate;
+    }
+  }
+  return { hookExecPath };
+}
+
+// 旧安装器写入 node、agy-node 或当时可执行文件的绝对路径，均只带这个脚本参数。
 function isInstalledCommand(command, script, current) {
-  if (command === current || command === `node ${script}`) return true;
+  if (command === current || command === `node ${script}` || command === `agy-node ${script}`) return true;
   const suffix = ' ' + script;
   if (typeof command !== 'string' || !command.endsWith(suffix)) return false;
   const word = command.slice(0, -suffix.length);
@@ -146,19 +167,19 @@ function isInstalledCommand(command, script, current) {
   } else if (process.platform !== 'win32' && word.startsWith("'") && word.endsWith("'")) {
     executable = word.slice(1, -1).replaceAll("'\\''", "'");
   }
-  if (!path.isAbsolute(executable) || !/^node(?:\.exe)?$/i.test(path.basename(executable))) return false;
+  if (!path.isAbsolute(executable) || !/^(?:node(?:\.exe)?|agy-node(?:\.cmd|\.exe)?)$/i.test(path.basename(executable))) return false;
   // 格式化回原命令才认领，避免错认有包装器、额外参数或其他 shell 语句的命令。
   if (process.platform === 'win32' && /[%!"\r\n]/.test(executable)) return false;
   return formatHookCommand(executable, script) === command ||
     (process.platform !== 'win32' && /^[\w./:\\-]+$/.test(word));
 }
 
-function mergeHookEvent(group, event, script) {
+function mergeHookEvent(group, event, script, execPath) {
   const entries = Object.hasOwn(group, event) ? group[event] : [];
   if (!Array.isArray(entries)) {
     throw new Error(`已有 hooks.json 中的 ${event} 格式无效，原文件已保留。`);
   }
-  const command = formatHookCommand(process.execPath, script);
+  const command = formatHookCommand(execPath, script);
   let found = false;
   const merged = entries.map((entry) => {
     if (entry?.type !== 'command' || !isInstalledCommand(entry.command, script, command)) return entry;
@@ -211,12 +232,13 @@ export function installPlugin(opts = {}) {
     throw new Error('已有 hooks.json 中的 agy-ctx-guard 格式无效，原文件已保留。');
   }
 
+  const runtime = resolveNodeRuntime();
   const hooksConfig = {
     ...existingHooks,
     'agy-ctx-guard': {
       ...group,
-      PreInvocation: mergeHookEvent(group, 'PreInvocation', 'scripts/hook-pre-invocation.mjs'),
-      Stop: mergeHookEvent(group, 'Stop', 'scripts/hook-stop.mjs'),
+      PreInvocation: mergeHookEvent(group, 'PreInvocation', 'scripts/hook-pre-invocation.mjs', runtime.hookExecPath),
+      Stop: mergeHookEvent(group, 'Stop', 'scripts/hook-stop.mjs', runtime.hookExecPath),
     },
   };
 
