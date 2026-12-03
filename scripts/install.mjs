@@ -95,29 +95,30 @@ function collectInstallFiles() {
 
   addFile('plugin.json');
   addFile('README.md');
+  addFile('ui/sentinel.html');
   visit('lib');
   visit('assets', true);
   if (!sourceStat('scripts')?.isDirectory()) throw new Error('插件源目录缺失或类型异常：scripts');
-  for (const name of ['hook-pre-invocation.mjs', 'hook-stop.mjs', 'audit.mjs']) {
+  for (const name of ['hook-pre-invocation.mjs', 'hook-stop.mjs', 'audit.mjs', 'mcp-server.mjs']) {
     addFile(`scripts/${name}`);
   }
   return files;
 }
 
-function readHooksJson(filePath) {
+function readConfigJsonSafe(filePath, label) {
   const stat = fs.lstatSync(filePath, { throwIfNoEntry: false });
   if (!stat) return {};
   if (stat.isSymbolicLink() || !stat.isFile()) {
-    throw new Error('已有 hooks.json 路径类型异常。');
+    throw new Error(`已有 ${label} 路径类型异常。`);
   }
   let parsed;
   try {
     parsed = JSON.parse(fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, ''));
   } catch {
-    throw new Error('已有 hooks.json 损坏，原文件已保留，请先修复或清理后再安装。');
+    throw new Error(`已有 ${label} 损坏，原文件已保留，请先修复或清理后再安装。`);
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('已有 hooks.json 格式无效。');
+    throw new Error(`已有 ${label} 格式无效。`);
   }
   return parsed;
 }
@@ -162,6 +163,21 @@ export function resolveNodeRuntime(env = process.env, execPath = process.execPat
     }
   }
   return { hookExecPath };
+}
+
+/**
+ * 解析 MCP Server 运行时命令与环境变量（兼容 agy-node 注入 ELECTRON_RUN_AS_NODE=1）。
+ * @param {NodeJS.ProcessEnv} [env]
+ * @param {string} [execPath]
+ */
+export function resolveMcpRuntime(env = process.env, execPath = process.execPath) {
+  if (env?.ELECTRON_RUN_AS_NODE !== '1') {
+    return { mcpCommand: execPath, mcpEnvExtra: {} };
+  }
+  return {
+    mcpCommand: execPath,
+    mcpEnvExtra: { ELECTRON_RUN_AS_NODE: '1' },
+  };
 }
 
 // 旧安装器写入 node、agy-node 或当时可执行文件的绝对路径，均只带这个脚本参数。
@@ -239,15 +255,32 @@ export function installPlugin(opts = {}) {
     checkChildSymlink(targetDir, rel);
   }
   checkChildSymlink(targetDir, 'hooks.json');
+  checkChildSymlink(targetDir, 'mcp_config.json');
 
   const hooksPath = path.join(targetDir, 'hooks.json');
-  const existingHooks = readHooksJson(hooksPath);
+  const existingHooks = readConfigJsonSafe(hooksPath, 'hooks.json');
   const group = Object.hasOwn(existingHooks, 'agy-ctx-guard') ? existingHooks['agy-ctx-guard'] : {};
   if (!group || typeof group !== 'object' || Array.isArray(group)) {
     throw new Error('已有 hooks.json 中的 agy-ctx-guard 格式无效，原文件已保留。');
   }
 
+  const mcpConfigPath = path.join(targetDir, 'mcp_config.json');
+  const existingMcp = readConfigJsonSafe(mcpConfigPath, 'mcp_config.json');
+  const existingServers = Object.hasOwn(existingMcp, 'mcpServers') ? existingMcp.mcpServers : {};
+  if (!existingServers || typeof existingServers !== 'object' || Array.isArray(existingServers)) {
+    throw new Error('已有 mcp_config.json 中的 mcpServers 格式无效，原文件已保留。');
+  }
+  const ownMcp = Object.hasOwn(existingServers, 'agy-ctx-guard') ? existingServers['agy-ctx-guard'] : {};
+  if (!ownMcp || typeof ownMcp !== 'object' || Array.isArray(ownMcp)) {
+    throw new Error('已有 mcp_config.json 中的 agy-ctx-guard 格式无效，原文件已保留。');
+  }
+  const ownEnv =
+    ownMcp.env && typeof ownMcp.env === 'object' && !Array.isArray(ownMcp.env) ? { ...ownMcp.env } : {};
+  const ownTools =
+    ownMcp.tools && typeof ownMcp.tools === 'object' && !Array.isArray(ownMcp.tools) ? { ...ownMcp.tools } : {};
+
   const runtime = resolveNodeRuntime();
+  const mcpRuntime = resolveMcpRuntime();
   const hooksConfig = {
     ...existingHooks,
     'agy-ctx-guard': {
@@ -266,6 +299,46 @@ export function installPlugin(opts = {}) {
     process.platform === 'win32'
       ? dataDir.toLowerCase() === defaultDataDir.toLowerCase()
       : dataDir === defaultDataDir;
+
+  const nextMcpEnv = { ...ownEnv, ...mcpRuntime.mcpEnvExtra };
+  if (!mcpRuntime.mcpEnvExtra.ELECTRON_RUN_AS_NODE) {
+    delete nextMcpEnv.ELECTRON_RUN_AS_NODE;
+  }
+  if (!useDefaultDataDir) {
+    nextMcpEnv.AGY_CTX_GUARD_HOME = installedHome;
+  } else {
+    delete nextMcpEnv.AGY_CTX_GUARD_HOME;
+  }
+
+  for (const toolName of ['sentinel_open', 'sentinel_inspect']) {
+    const existingTool =
+      ownTools[toolName] && typeof ownTools[toolName] === 'object' && !Array.isArray(ownTools[toolName])
+        ? ownTools[toolName]
+        : {};
+    ownTools[toolName] = { ...existingTool, eager: true };
+  }
+
+  const mcpServerScript = path.join(targetDir, 'scripts', 'mcp-server.mjs');
+  const nextOwnMcp = {
+    ...ownMcp,
+    command: mcpRuntime.mcpCommand,
+    args: [mcpServerScript],
+    tools: ownTools,
+  };
+  if (Object.keys(nextMcpEnv).length > 0) {
+    nextOwnMcp.env = nextMcpEnv;
+  } else {
+    delete nextOwnMcp.env;
+  }
+
+  const mcpConfig = {
+    ...existingMcp,
+    mcpServers: {
+      ...existingServers,
+      'agy-ctx-guard': nextOwnMcp,
+    },
+  };
+
   for (const rel of files) {
     const src = path.join(REPO_ROOT, rel);
     const dst = path.join(targetDir, rel);
@@ -278,8 +351,9 @@ export function installPlugin(opts = {}) {
     }
   }
   atomicWriteFile(hooksPath, JSON.stringify(hooksConfig, null, 2) + '\n');
+  atomicWriteFile(mcpConfigPath, JSON.stringify(mcpConfig, null, 2) + '\n');
 
-  return { targetDir, dataDir };
+  return { targetDir, dataDir, mcpServerScript };
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

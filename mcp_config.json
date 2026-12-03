@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "agy-ctx-guard": {
+      "command": "node",
+      "args": [
+        "scripts/mcp-server.mjs"
+      ],
+      "tools": {
+        "sentinel_open": {
+          "eager": true
+        },
+        "sentinel_inspect": {
+          "eager": true
+        }
+      }
+    }
+  }
+}

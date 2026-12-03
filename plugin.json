@@ -1,7 +1,7 @@
 {
   "name": "agy-ctx-guard",
-  "displayName": "哈基的上下文哨兵 · AGY Context Guard",
-  "version": "0.2.1",
+  "displayName": "哈基哨兵 · AGY Sentinel",
+  "version": "1.0.0",
   "logo": "assets/logo.png",
   "author": {
     "name": "cishengfu",
@@ -15,12 +15,16 @@
     "context-window",
     "kv-cache",
     "token-budget",
-    "audit"
+    "audit",
+    "sentinel",
+    "mcp-apps",
+    "receipt"
   ],
-  "description": "哈基的上下文哨兵（AGY Context Guard）：零依赖、零常驻进程的 Antigravity 上下文水位预警与插件开销审计插件。按黄金舒适区双标尺精确读取真实 Token 与缓存命中率，高水位引导 3 要素交接开新窗，支持一键审计常驻规则 Token、MCP 数量与 4 倍扣额风险。",
+  "description": "哈基哨兵（AGY Sentinel）：零侵入的 Antigravity 独立左侧栏运行时哨戒控制台。集成黄金舒适区上下文水位预警、只读 SQLite（immutable=1）多会话与待决策收件箱观测、基于真实退出码的客观交付回执（ReceiptV1）以及插件常驻开销与 4 倍扣额审计。",
   "suggestedPrompts": [
-    "检查我当前对话的上下文水位与缓存命中率",
-    "运行插件开销审计，检查本机常驻规则 Token、MCP 数量与自定义 Agent 风险",
-    "我现在需要写交接单开新会话还是压缩上下文？"
+    "打开哈基哨兵面板，查看活跃会话、上下文水位与插件开销",
+    "巡检本机活跃会话与待决策收件箱（审批、提问或停滞子代理）",
+    "为当前会话生成客观退出码交付回执（ReceiptV1）",
+    "运行插件开销审计，检查本机常驻规则 Token、MCP 数量与 4 倍扣额风险"
   ]
 }

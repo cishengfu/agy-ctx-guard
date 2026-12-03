@@ -1,105 +1,53 @@
 <div align="center">
-  <img src="./assets/logo.png" width="140" alt="哈基的上下文哨兵 · AGY Context Guard" />
-  <h1>哈基的上下文哨兵 · AGY Context Guard</h1>
-  <p>零依赖、零常驻进程的 <strong>Google Antigravity</strong> 上下文水位自动提醒插件</p>
+  <img src="./assets/logo.png" width="140" alt="哈基哨兵 · AGY Sentinel" />
+  <h1>哈基哨兵 · AGY Sentinel</h1>
+  <p>零侵入、零运行时依赖的 <strong>Google Antigravity</strong> 独立左侧栏运行时哨戒控制台</p>
   <p>
-    <img src="https://img.shields.io/badge/version-v0.2.1-blue?style=flat-square" alt="version" />
+    <img src="https://img.shields.io/badge/version-v1.0.0-blue?style=flat-square" alt="version" />
     <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="license" />
     <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square" alt="node" />
-    <img src="https://img.shields.io/badge/deps-zero-purple?style=flat-square" alt="zero-deps" />
+    <img src="https://img.shields.io/badge/runtime--deps-zero-purple?style=flat-square" alt="zero-runtime-deps" />
   </p>
 </div>
 
-在长对话开始变慢、高倍消耗额度与稀释注意力之前，自动读出真实 Token 水位并在对话框里分档预警，优先引导 **3 要素交接单开新会话**（保护 Prompt Cache、不丢行级细节），并将 `/compact` 或 `billion-context` 作为留在当前窗口的最后兜底；同时内置零依赖插件常驻开销体检工具。
+由 `agy-ctx-guard` 原地升级为独立左侧栏 MCP App **「哈基哨兵 · AGY Sentinel」**，在不修改官方二进制、`config.json` 或 `AGENTS.md`、零 `rules/` 与零 `agents/`（保持 1 倍原价）的前提下，统一提供实时上下文水位守护、只读 SQLite 多会话监控、客观退出码交付回执（`ReceiptV1`）及插件常驻开销审计。
 
 > 📖 延伸阅读：[详细原理、装与没装对照与大白话指南（docs/GUIDE.md）](./docs/GUIDE.md)
 
-## 核心特性
+## 核心特性（三大哨戒模块）
 
-1. **黄金舒适区双标尺**：
-   - 取 `min(模型物理窗口, 黄金舒适上限)` 作为有效预算（默认 `comfortCap = 400,000` tokens）；
-   - 大窗模型（如 512K / 1M）默认按 **400K** 性价比甜点区划分三档红线（🟡 60% = 240K / 🟠 75% = 300K / 🔴 90% = 360K）；小窗模型（如 128K / 200K）自动按实际物理窗口比例计算。
-2. **100% 宿主兼容的分档提醒（绿静默 + 黄/橙/红精确附注，单轮防刷屏）**：
-   - 默认采用 `deliveryMode: "ai"`（经实机验证 100% 兼容 Antigravity `PreInvocation` 协议）：仅在跨入黄/橙/红档的必要节点注入约 60 字精确指标通知 AI 在回答末尾附带醒目引用条，绿灯期与工具循环零注入；同时保留 `"hybrid"` 模式可按需尝试 `metadata.user_markdown` 内联条；
-   - **绿灯（<60%）**：静默零打扰；
-   - **黄灯（≥60%）**：首次进区或再涨 10% 时温和提醒；
-   - **橙灯（≥75%）**：进区、再涨 8% 或每隔 3 轮提醒写好 **3 要素交接（目标 / 已确认决定 / 准确文件路径）** 后新开会话，避免过早压缩打断缓存，`/compact` 降为兜底；
-   - **红灯（≥90%）**：**每轮新用户输入**必提醒立即开新窗交接，且每隔 2 轮催促 AI 顺手附上 3 要素简明现状交接，仅无法换窗时再执行 `/compact` 兜底。
-3. **精准实测读数 + 单轮防刷屏**：
-   - 只读读取会话 `transcript` 尾部最新 `PLANNER_RESPONSE` 的真实 `input_tokens + cache_read_tokens` 与缓存命中率；
-   - 同一次用户输入触发多步工具调用时不会连环刷屏，仅跨档升级才补充提示；
-   - 检测到上下文被 `/compact` 或 `billion-context` 释放回落（降至高位 65% 以下）时自动重置档位并提示回落。
-4. **插件常驻开销与风险审计（`v0.2.0` 新增）**：
-   - 零依赖、只读扫描 `~/.gemini/config/plugins/`，统计各插件 `rules/*.md` 估算 Token、MCP Server 名称数量（绝不读取或打印 env/密钥）、Hook 事件、Skills 与 `agents/` 自定义 Agent（及时拦截 4 倍扣额风险）；
-   - 支持 `--json`、`--plugins-dir <path>` 与 `--budget <num>` 方便脚本集成。
-5. **生态联动与未来扩展预留**：
-   - 自动检测本机是否安装 `agy-memory`（哈基秘书）或开启 `billion-context`，按环境生成贴合的行动建议；
-   - 每次对话预调用与结束时原子写入 `~/.agy-ctx-guard/latest-status.json`（含准确 Token、缓存命中率、双百分比与档位），预留给未来桌面/侧栏挂件直接读取。
+1. **黄金舒适区水位预警与可视调参**：
+   - 取 `min(模型物理窗口, 黄金舒适上限)` 作为有效预算（默认 `comfortCap = 400,000` tokens），支持在左侧栏面板直接可视化调整阈值、投递模式（默认 100% 宿主兼容 `"ai"`）与停滞时间；
+   - 绿灯静默零打扰，黄/橙/红三档按轮次防刷屏附带提示，释放回落自动重置；每次 `PreInvocation` / `Stop` 原子刷新 `~/.agy-ctx-guard/latest-status.json`。
+2. **只读 SQLite（`immutable=1`）多会话哨戒与待决策收件箱**：
+   - 无活跃 `-wal`/`-shm` 时强制通过 `?immutable=1` 只读打开，活跃 WAL 库设 `busy_timeout = 150` 并配 `size:mtimeMs` 指纹缓存，绝不残留锁或 sidecar；
+   - 聚合等待审批（`status=8`）、提问（`ask_question`）、锁冲突与停滞会话（显式排除 `schedule` 定时任务与 `isDaemon: true`），子代理冒泡 `+2`，并对命令预览自动密钥脱敏；连续 2 次合约异常自动切换 `safeMode` 只读降级。
+3. **客观退出码交付回执（`ReceiptV1`）**：
+   - 流式只读 `transcript_full.jsonl`（严格白名单投影，绝不触碰 `thinking`/`rawThinking`），拦截 `||`、无 `set -o pipefail` 的管道 `|`、后接命令的 `;` 与后台 `&` 掩码，并将测后编辑或磁盘 `mtimeMs` 晚于校验时间的交付标为 `unverified_after_edit`；
+   - 可选附带 `--no-optional-locks` + `GIT_OPTIONAL_LOCKS=0` 的只读 Git 摘要，一键复制 Markdown 验收单。
+4. **插件常驻开销与 4 倍扣额风险审计**：
+   - 只读扫描 `~/.gemini/config/plugins/`，统计 `rules/*.md` 估算 Token、MCP 数量（绝不读取 env 凭据）、Hooks、Skills 与 `agents/`（4 倍扣额预警），支持面板浏览与 CLI `node scripts/audit.mjs --json`。
 
-## 快速安装与体检
+## MCP 工具暴露策略（极省上下文）
 
-### 方式一：AGY Market 一键安装（推荐）
-在 **AGY Market** 侧边栏搜索 `agy-ctx-guard`（哈基的上下文哨兵）一键安装，或运行：
-```bash
-npx --yes github:azwosile/agy-market add https://github.com/cishengfu/agy-ctx-guard
-```
+- **Eager 工具（仅 2 个）**：`sentinel_open`（打开左侧栏/分屏面板）与 `sentinel_inspect`（`action: status | inbox | receipt | audit`）；
+- **App-Only 工具（对模型完全隐身，`visibility: ["app"]`）**：`sentinel_ui_snapshot`、`sentinel_ui_receipt`、`sentinel_ui_config_save`。
 
-### 方式二：一句话发给 Antigravity AI 自安装
-> 🤖 **懒人一键安装**：直接把下面这句话发给 Antigravity，让 Agent 按 [`INSTALL_AGENT.md`](./INSTALL_AGENT.md) 替你克隆、验测并装好：
-> ```text
-> 请阅读 https://github.com/cishengfu/agy-ctx-guard 的 INSTALL_AGENT.md，帮我克隆到本地跑完测试、完成安装并运行一次插件开销审计。
-> ```
+## 快速安装与验证
 
-### 方式三：Windows 双击 `install.bat`（免装 Node.js）或命令行
-- **Windows 双击安装包**：下载或克隆仓库后，直接双击根目录 **`install.bat`**（自动复用 Antigravity 内置 `agy-node`，无需单独安装 Node.js）。
-- **命令行安装与体检**：
 ```bash
 # 运行全量单元测试（纯临时目录隔离）
-node --test test/all.test.mjs
+node --test test/all.test.mjs test/sentinel.test.mjs
 
-# 安装到 ~/.gemini/config/plugins/agy-ctx-guard 并幂等初始化 ~/.agy-ctx-guard/config.json
+# 如需修改前端源码后重新打包单文件 UI（开发依赖）
+# Windows PowerShell 请用 cmd /c npm install 安装 devDependencies
+node scripts/build-ui.mjs
+
+# 零依赖安装到 ~/.gemini/config/plugins/agy-ctx-guard 并初始化 ~/.agy-ctx-guard/config.json
 node scripts/install.mjs
 
-# 运行零依赖插件常驻开销与 4 倍扣额风险审计（支持 --json）
+# 运行只读插件开销审计
 node scripts/audit.mjs
 ```
 
-安装后可在 Antigravity 的 **Customizations / Plugins** 中看到 **`哈基的上下文哨兵 · AGY Context Guard`**，新开会话自动生效。
-
-## 配置说明（`~/.agy-ctx-guard/config.json`）
-
-所有参数均可随时编辑 `~/.agy-ctx-guard/config.json` 自定义（升级插件绝不覆盖）：
-- `deliveryMode`：投递模式，默认 `"ai"`（100% 兼容纯 `systemMessage` 让 AI 在回复末尾附精确水位条）；可选 `"hybrid"`（尝试附加 `metadata.user_markdown` 通道）；
-- `comfortCap`：黄金舒适上限（默认 `400000`）；
-- `thresholds`：`{ "yellow": 0.6, "orange": 0.75, "red": 0.9 }`；
-- `redAiIntervalTurns`：红灯期通知 AI 提醒的轮次间隔（默认 `2`）；
-- `enableUserBanner` / `enableAiNotice` / `enableCompactReliefBanner`：各提醒通道独立开关；
-- `modelWindows`：各模型前缀对应的物理窗口大小映射；
-- `integrations`：`{ "agyMemory": "auto", "billionContext": "auto" }`。
-
-## 卸载方式
-
-1. 删除 `~/.gemini/config/plugins/agy-ctx-guard/`（或在 Antigravity Customizations 中禁用/卸载）。
-2. 如需清理配置与状态快照，删除 `~/.agy-ctx-guard/`。
-
-## 🐱 哈基开源插件家族与联动
-
-<div align="center">
-  <a href="https://github.com/cishengfu/haji-agy-family">
-    <img src="https://raw.githubusercontent.com/cishengfu/haji-agy-family/main/showcase/haji-family-showcase.gif" alt="哈基家族 Antigravity 开源六件套全家福宣传动图" width="760" />
-  </a>
-  <p>
-    🎬 <a href="https://github.com/cishengfu/haji-agy-family">查看哈基家族主页、1080p 高清宣传片（MP4）与统一 DESIGN.md 设计规范 →</a>
-  </p>
-</div>
-
-六款插件全部采用「毛绒简笔白猫」视觉与独立数据目录，**零侵入可单独安装**，组合使用时按需自动联动：
-
-| 插件 | 仓库 | 核心定位 | 家族联动亮点 |
-| :--- | :--- | :--- | :--- |
-| **哈基秘书** | [`agy-memory`](https://github.com/cishengfu/agy-memory) | 跨工作区长期记忆、主题 `[[双链]]`、清醒梦体检与多端分片同步 | 记忆核心中枢：与随笔条件联动防走歪，为信使直聊提供只读摘要，被随身哈基米全量加密带走 |
-| **随身哈基米** | [`agy-pocket`](https://github.com/cishengfu/agy-pocket) | U 盘 AES-256-GCM 加密随身包、永久换机与借机零残留清痕还原 | 统一打包同步全家族插件、记忆库、随笔本与哨兵配置，并支持借机增量归巢合并 |
-| **哈基随笔** | [`agy-scratchpad`](https://github.com/cishengfu/agy-scratchpad) | 零 Hook 侧边栏双栏 Markdown 暂存本与影子置顶常驻小抄 | 与哈基秘书条件性双写并只读探测墓碑自动清理，接收哈基信使一键转存情报 |
-| **哈基信使** | [`agy-pulse`](https://github.com/cishengfu/agy-pulse) | 零 Token 多源主动巡检（GitHub/RSS/本地Git/Gmail入箱）、永久侧边栏消息流与双模对话 | 消息流不占主会话上下文；哨兵式主动来信轻提醒；直聊只读参考记忆与随笔（跳过影子小抄），支持预览微调后转存随笔/秘书或双写互绑 |
-| **哈基的上下文哨兵（当前项目）** | [`agy-ctx-guard`](https://github.com/cishengfu/agy-ctx-guard) | 零依赖黄金舒适区双标尺 Token 水位监控与三档防降智提醒 | 高水位时自动探测本机是否安装哈基秘书，提示收口沉淀并无缝新开会话交接 |
-| **哈基的远视主义** | [`farsight`](https://github.com/cishengfu/farsight) | 轻量全局架构协作规则：先看终局、小步快跑、低成本顺手留门 | 配合哈基秘书沉淀架构决定，用哈基随笔承接显式标出的「暂缓项与预留门」 |
+Windows 用户也可直接双击根目录 **`install.bat`**（免装 Node.js，自动复用 Antigravity 内置 `agy-node`）。安装或升级后请重载 MCP / 重启 Antigravity，左侧栏即可出现 **「哈基哨兵」** 入口。

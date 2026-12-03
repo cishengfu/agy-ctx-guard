@@ -1,12 +1,18 @@
 {
   "name": "agy-ctx-guard",
-  "version": "0.2.1",
+  "version": "1.0.0",
   "type": "module",
   "private": true,
-  "description": "Google Antigravity 零依赖上下文水位自动提醒与插件开销审计插件（哈基的上下文哨兵）",
+  "description": "哈基哨兵（AGY Sentinel）：Antigravity 独立左侧栏运行时哨戒控制台——双标尺上下文水位预警、只读 SQLite 多会话监控、客观退出码交付回执（ReceiptV1）与插件常驻开销审计",
   "scripts": {
-    "test": "node --test test/all.test.mjs",
+    "test": "node --test test/all.test.mjs test/sentinel.test.mjs",
     "audit": "node scripts/audit.mjs",
+    "build:ui": "node scripts/build-ui.mjs",
+    "mcp": "node scripts/mcp-server.mjs",
     "install:plugin": "node scripts/install.mjs"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "esbuild": "^0.28.2"
   }
 }
