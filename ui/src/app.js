@@ -43,7 +43,7 @@ const ICONS = {
 };
 
 const state = {
-  tab: 'inbox',
+  tab: 'watermark',
   loading: true,
   refreshing: false,
   privacyMask: false,
@@ -58,6 +58,7 @@ const state = {
   receiptLoading: false,
   receiptError: '',
   receipt: null,
+  manualCopyMarkdown: '',
   toast: '',
   toastTimer: null,
 };
@@ -296,16 +297,16 @@ function renderTabs() {
 
   const tabs = [
     {
-      id: 'inbox',
-      label: '哨戒收件箱',
-      badge: attentionCount > 0 ? String(attentionCount) : String(stats.runningCount || 0),
-      badgeCls: attentionCount > 0 ? 'danger' : '',
-    },
-    {
       id: 'watermark',
       label: '水位与配置',
       badge: latestPct,
       badgeCls: latestLevel === 'red' ? 'danger' : latestLevel === 'yellow' || latestLevel === 'orange' ? 'warn' : '',
+    },
+    {
+      id: 'inbox',
+      label: '哨戒收件箱',
+      badge: attentionCount > 0 ? String(attentionCount) : String(stats.runningCount || 0),
+      badgeCls: attentionCount > 0 ? 'danger' : '',
     },
     {
       id: 'receipt',
@@ -622,18 +623,49 @@ function renderWatermarkTab() {
   `;
 }
 
+function renderCommandCard(c) {
+  const codeBadge =
+    c.exitCode === null
+      ? '<span class="pill">无退出码</span>'
+      : c.exitCode === 0
+        ? '<span class="pill ok t-num">exit 0</span>'
+        : `<span class="pill danger t-num">exit ${c.exitCode}</span>`;
+  return `
+    <div class="item-card">
+      <div class="item-top">
+        <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+          ${codeBadge}
+          ${c.isVerification ? '<span class="pill accent">校验命令</span>' : ''}
+          ${c.isReadOnlyExplore ? '<span class="pill">只读探索</span>' : ''}
+          ${c.maskedExitCode ? '<span class="pill warn">掩码风险</span>' : ''}
+        </div>
+        <span class="card-sub t-num">Step #${c.stepIndex}</span>
+      </div>
+      <div class="code-preview maskable">${esc(c.commandRedacted || '(无命令文本)')}</div>
+      ${
+        c.maskReasons?.length
+          ? `<div style="font-size:11px;color:var(--warn);">${esc(c.maskReasons.join('；'))}</div>`
+          : ''
+      }
+    </div>
+  `;
+}
+
 function renderReceiptTab() {
   const snap = state.snapshot;
   const sessions = snap?.inbox?.activeSessions || [];
   const r = state.receipt;
   const tone = r ? VERDICT_TONE[r.verdict] || '' : '';
+  const allCmds = r?.commands || [];
+  const coreCmds = [...allCmds].filter((c) => !c.isReadOnlyExplore).reverse().slice(0, 12);
+  const exploreCmds = [...allCmds].filter((c) => c.isReadOnlyExplore).reverse().slice(0, 15);
 
   return `
     <div class="panel-enter">
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">客观退出码交付回执（ReceiptV1）</h2>
-          <span class="card-sub">白名单投影转录日志（零 CoT 泄露）+ 掩码/测后修改拦截</span>
+          <span class="card-sub">白名单投影转录日志（零 CoT 泄露）+ PowerShell/POSIX 掩码区分 + 测后修改拦截</span>
         </div>
 
         <div class="form-grid">
@@ -652,7 +684,7 @@ function renderReceiptTab() {
             </select>
           </div>
           <div class="field">
-            <label for="rcp-ws">工作区路径（可选，用于 --no-optional-locks Git 只读检查）</label>
+            <label for="rcp-ws">工作区路径（支持单仓与多仓父目录 --no-optional-locks Git 只读检查）</label>
             <input id="rcp-ws" class="input maskable" type="text" placeholder="留空仅检查转录命令与测后编辑" data-receipt-ws value="${esc(state.receiptWorkspace)}" />
           </div>
         </div>
@@ -675,13 +707,31 @@ function renderReceiptTab() {
       </section>
 
       ${
+        state.manualCopyMarkdown
+          ? `
+            <section class="manual-copy-box" aria-label="回执 Markdown 手动复制大框">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <strong>当前侧边栏沙盒限制自动剪贴板 · 请点「一键全选」或直接在下方大框按 Ctrl+C 复制</strong>
+                <div style="display:flex;gap:6px;">
+                  <button class="btn btn-sm btn-primary" data-action="select-receipt-copy">一键全选复制</button>
+                  <button class="btn btn-sm" data-action="close-receipt-copy">收起</button>
+                </div>
+              </div>
+              <textarea id="sentinel-manual-copy" class="manual-copy-textarea" readonly>${esc(state.manualCopyMarkdown)}</textarea>
+            </section>
+          `
+          : ''
+      }
+
+      ${
         !r
           ? '<div class="empty-box">点击上方「生成回执」，核验该会话最后一次测试/校验命令的真实退出码、是否存在 <code>||</code>/管道掩码，以及测后是否改动过文件。</div>'
           : `
             <div class="banner ${tone}">
               <div>
                 <strong>${esc(r.verdictLabel)}</strong>
-                <div style="margin-top:3px;">${esc(r.summary)}</div>
+                <div style="margin-top:4px;font-weight:600;">${esc(r.plainSummary || r.summary)}</div>
+                ${r.plainSummary && r.summary && r.plainSummary !== r.summary ? `<div style="margin-top:2px;font-size:11.5px;opacity:0.86;">${esc(r.summary)}</div>` : ''}
               </div>
               <span class="pill ${tone}">${esc(r.verdict)}</span>
             </div>
@@ -689,44 +739,25 @@ function renderReceiptTab() {
             <div class="grid-2">
               <section class="card">
                 <div class="card-header">
-                  <h3 class="card-title">命令与退出码证据</h3>
-                  <span class="card-sub t-num">共 ${r.commands.length} 条记录${r.truncated ? '（已尾部截断）' : ''}</span>
+                  <h3 class="card-title">核心校验与执行命令</h3>
+                  <span class="card-sub t-num">共 ${allCmds.length} 条（核心 ${coreCmds.length} / 只读 ${exploreCmds.length}${r.truncated ? ' · 已尾部截断' : ''}）</span>
                 </div>
                 ${
-                  r.commands.length === 0
-                    ? '<div class="empty-box">未观测到 run_command 调用。</div>'
-                    : `<div class="list">
-                        ${[...r.commands]
-                          .reverse()
-                          .slice(0, 12)
-                          .map((c) => {
-                            const codeBadge =
-                              c.exitCode === null
-                                ? '<span class="pill">无退出码</span>'
-                                : c.exitCode === 0
-                                  ? '<span class="pill ok t-num">exit 0</span>'
-                                  : `<span class="pill danger t-num">exit ${c.exitCode}</span>`;
-                            return `
-                              <div class="item-card">
-                                <div class="item-top">
-                                  <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
-                                    ${codeBadge}
-                                    ${c.isVerification ? '<span class="pill accent">校验命令</span>' : ''}
-                                    ${c.maskedExitCode ? '<span class="pill warn">掩码风险</span>' : ''}
-                                  </div>
-                                  <span class="card-sub t-num">Step #${c.stepIndex}</span>
-                                </div>
-                                <div class="code-preview maskable">${esc(c.commandRedacted || '(无命令文本)')}</div>
-                                ${
-                                  c.maskReasons?.length
-                                    ? `<div style="font-size:11px;color:var(--warn);">${esc(c.maskReasons.join('；'))}</div>`
-                                    : ''
-                                }
-                              </div>
-                            `;
-                          })
-                          .join('')}
-                      </div>`
+                  coreCmds.length === 0
+                    ? `<div class="empty-box">${exploreCmds.length > 0 ? '未执行构建/校验或改动命令，下方仅记录了只读查看/检索命令。' : '未观测到 run_command 调用。'}</div>`
+                    : `<div class="list">${coreCmds.map(renderCommandCard).join('')}</div>`
+                }
+                ${
+                  exploreCmds.length > 0
+                    ? `
+                      <details class="explore-fold">
+                        <summary class="explore-summary">日常只读查看 / 检索命令（共 ${exploreCmds.length} 条，默认折叠）</summary>
+                        <div class="list" style="margin-top:8px;">
+                          ${exploreCmds.map(renderCommandCard).join('')}
+                        </div>
+                      </details>
+                    `
+                    : ''
                 }
               </section>
 
@@ -751,24 +782,49 @@ function renderReceiptTab() {
 
                 ${
                   r.git?.available
-                    ? `<div class="item-card">
-                        <div class="item-top">
-                          <span class="item-title">Git 分支：${esc(r.git.branch)}</span>
-                          <span class="pill ${r.git.clean ? 'ok' : 'warn'}">${r.git.clean ? '工作区干净' : '存在未提交改动'}</span>
-                        </div>
-                        <div class="item-meta t-num">
-                          <span>已暂存 ${r.git.staged}</span>
-                          <span>·</span>
-                          <span>未暂存 ${r.git.modified}</span>
-                          <span>·</span>
-                          <span>未追踪 ${r.git.untracked}</span>
-                        </div>
-                        ${
-                          r.git.files.length > 0
-                            ? `<div class="code-preview maskable">${r.git.files.map((f) => esc(`${f.status} ${f.path}`)).join('\n')}</div>`
-                            : ''
-                        }
-                      </div>`
+                    ? r.git.isMultiRepo
+                      ? `<div class="item-card">
+                          <div class="item-top">
+                            <span class="item-title">多仓父目录（${r.git.repoCount} 个子仓）</span>
+                            <span class="pill ${r.git.clean ? 'ok' : 'warn'}">${r.git.clean ? '全部干净' : `${r.git.dirtyCount} 个有改动`}</span>
+                          </div>
+                          <div class="list" style="margin-top:6px;">
+                            ${(r.git.repos || [])
+                              .map(
+                                (repo) => `
+                                  <div class="subrepo-row">
+                                    <div style="min-width:0;">
+                                      <div class="item-title" style="font-size:12px;">${esc(repo.name)} <span class="pill" style="margin-left:4px;">${esc(repo.branch)}</span></div>
+                                      <div class="item-meta t-num">${repo.clean ? '工作区干净' : `暂存 ${repo.staged} · 未暂存 ${repo.modified} · 未追踪 ${repo.untracked}`}</div>
+                                    </div>
+                                    <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+                                      <span class="pill ${repo.clean ? 'ok' : 'warn'}">${repo.clean ? '干净' : '有改动'}</span>
+                                      <button class="btn btn-sm" data-action="focus-repo-ws" data-ws="${esc(repo.workspacePath)}">查此仓</button>
+                                    </div>
+                                  </div>
+                                `
+                              )
+                              .join('')}
+                          </div>
+                        </div>`
+                      : `<div class="item-card">
+                          <div class="item-top">
+                            <span class="item-title">Git 分支：${esc(r.git.branch)}</span>
+                            <span class="pill ${r.git.clean ? 'ok' : 'warn'}">${r.git.clean ? '工作区干净' : '存在未提交改动'}</span>
+                          </div>
+                          <div class="item-meta t-num">
+                            <span>已暂存 ${r.git.staged}</span>
+                            <span>·</span>
+                            <span>未暂存 ${r.git.modified}</span>
+                            <span>·</span>
+                            <span>未追踪 ${r.git.untracked}</span>
+                          </div>
+                          ${
+                            r.git.files.length > 0
+                              ? `<div class="code-preview maskable">${r.git.files.map((f) => esc(`${f.status} ${f.path}`)).join('\n')}</div>`
+                              : ''
+                          }
+                        </div>`
                     : `<div class="empty-box">${esc(r.git?.reason || '未提供工作区路径，跳过 Git 只读扫描')}</div>`
                 }
               </section>
@@ -890,7 +946,7 @@ function render() {
 document.addEventListener('click', (e) => {
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
-    state.tab = tabBtn.getAttribute('data-tab') || 'inbox';
+    state.tab = tabBtn.getAttribute('data-tab') || 'watermark';
     render();
     return;
   }
@@ -907,21 +963,53 @@ document.addEventListener('click', (e) => {
   } else if (action === 'open-receipt') {
     state.selectedCid = actionBtn.getAttribute('data-cid') || '';
     state.receiptWorkspace = actionBtn.getAttribute('data-ws') || '';
+    state.manualCopyMarkdown = '';
     state.tab = 'receipt';
     render();
     generateReceipt();
+  } else if (action === 'focus-repo-ws') {
+    const ws = actionBtn.getAttribute('data-ws') || '';
+    if (ws) {
+      state.receiptWorkspace = ws;
+      generateReceipt();
+    }
   } else if (action === 'gen-receipt') {
+    state.manualCopyMarkdown = '';
     generateReceipt();
   } else if (action === 'copy-receipt') {
     const md = state.receipt?.markdown || '';
-    if (md && navigator.clipboard?.writeText) {
+    if (!md) return;
+    if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(md).then(
-        () => showToast('已复制回执 Markdown'),
-        () => showToast('剪贴板不可用，请手动选中复制')
+        () => {
+          state.manualCopyMarkdown = '';
+          showToast('已复制回执 Markdown');
+        },
+        () => {
+          state.manualCopyMarkdown = md;
+          render();
+        }
       );
     } else {
-      showToast('当前视图不支持剪贴板写入');
+      state.manualCopyMarkdown = md;
+      render();
     }
+  } else if (action === 'select-receipt-copy') {
+    const ta = document.getElementById('sentinel-manual-copy');
+    if (ta) {
+      ta.focus();
+      ta.select();
+      let copied = false;
+      try {
+        copied = Boolean(document.execCommand && document.execCommand('copy'));
+      } catch {
+        copied = false;
+      }
+      showToast(copied ? '已复制回执 Markdown' : '已全选大框内容，请按 Ctrl+C 复制');
+    }
+  } else if (action === 'close-receipt-copy') {
+    state.manualCopyMarkdown = '';
+    render();
   } else if (action === 'reset-cfg') {
     initConfigDraft(state.snapshot?.config);
     render();

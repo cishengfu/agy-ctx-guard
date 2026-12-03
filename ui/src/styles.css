@@ -690,3 +690,56 @@ textarea {
   font-weight: 500;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
 }
+
+.manual-copy-box {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-2);
+  border: 2px solid var(--sentinel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.manual-copy-textarea {
+  width: 100%;
+  min-height: 160px;
+  resize: vertical;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1.5px solid var(--sentinel);
+  background: var(--bg-1);
+  color: var(--fg-1);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.explore-fold {
+  margin-top: 10px;
+  border: 1px dashed var(--bd-1);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg-1);
+}
+
+.explore-summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--fg-2);
+  font-weight: 500;
+  user-select: none;
+}
+
+.subrepo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg-1);
+  border: 1px solid var(--bd-2);
+}

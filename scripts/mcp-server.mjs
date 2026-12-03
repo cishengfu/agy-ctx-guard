@@ -116,14 +116,14 @@ const TOOLS = [
     name: 'sentinel_open',
     title: '哈基哨兵',
     description:
-      '打开哈基哨兵（AGY Sentinel）独立左侧栏/分屏控制台，查看待决策哨戒收件箱、上下文双标尺水位与配置、客观退出码交付回执（ReceiptV1）及插件常驻开销审计。所有参数均可选。',
+      '打开哈基哨兵（AGY Sentinel）独立左侧栏/分屏控制台，默认打开上下文双标尺水位与配置（watermark），也可切换至哨戒收件箱（inbox）、客观退出码交付回执（ReceiptV1）及插件常驻开销审计。所有参数均可选。',
     inputSchema: {
       type: 'object',
       properties: {
         tab: {
           type: 'string',
-          enum: ['inbox', 'watermark', 'receipt', 'audit'],
-          description: '可选初始标签页：inbox（哨戒收件箱）/ watermark（水位与配置）/ receipt（交付回执）/ audit（插件审计）。',
+          enum: ['watermark', 'inbox', 'receipt', 'audit'],
+          description: '可选初始标签页（默认 watermark）：watermark（水位与配置）/ inbox（哨戒收件箱）/ receipt（交付回执）/ audit（插件审计）。',
         },
         conversationId: {
           type: 'string',

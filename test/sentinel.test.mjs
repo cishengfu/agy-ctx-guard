@@ -534,3 +534,93 @@ test('saveConfig 在 config.json 损坏时先备份原文件再覆写', (t) => {
   assert.equal(backups.length, 1);
   assert.equal(fs.readFileSync(path.join(dataDir, backups[0]), 'utf8'), corruptRaw);
 });
+
+test('receipt: PowerShell 只读管道不误报 pipefail、探索命令隔离与多仓父目录 1 层扫描', (t) => {
+  const root = makeTempDir(t, 'agy-sentinel-ps-multi-');
+
+  // 1. PowerShell 只读查询管道不应报 pipefail 掩码
+  const psExplore = analyzeShellCommand(
+    'Get-ChildItem -Path "C:\\repo" -Recurse | Where-Object { $_.Name -like "*.mjs" } | Select-Object FullName'
+  );
+  assert.equal(psExplore.shellKind, 'powershell');
+  assert.equal(psExplore.isReadOnlyExplore, true);
+  assert.equal(psExplore.maskedExitCode, false);
+
+  const psGrep = analyzeShellCommand('Select-String -Path "ui/src/*.js" -Pattern "watermark" | Select-Object -First 5');
+  assert.equal(psGrep.shellKind, 'powershell');
+  assert.equal(psGrep.isReadOnlyExplore, true);
+  assert.equal(psGrep.maskedExitCode, false);
+
+  // 2. PowerShell 下测试命令被管道消费，提示 PowerShell 专属原因而不提 set -o pipefail
+  const psTestPipe = analyzeShellCommand('node --test | Select-String "fail"');
+  assert.equal(psTestPipe.shellKind, 'powershell');
+  assert.equal(psTestPipe.isVerification, true);
+  assert.equal(psTestPipe.maskedExitCode, true);
+  assert.equal(psTestPipe.maskReasons.some((r) => r.includes('set -o pipefail')), false);
+
+  // 3. 先跑 node --test exit 0，再跑只读探索命令 -> 仍判 verified 且 plainSummary 通俗可读
+  const psLog = path.join(root, 'ps-verified.jsonl');
+  fs.writeFileSync(
+    psLog,
+    [
+      JSON.stringify({
+        step_index: 1,
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-03T10:00:00Z',
+        tool_calls: [{ name: 'run_command', arguments: { CommandLine: 'node --test' } }],
+      }),
+      JSON.stringify({
+        step_index: 2,
+        source: 'MODEL',
+        type: 'GENERIC',
+        created_at: '2026-12-03T10:00:02Z',
+        content: 'Completed At: 2026-12-03T10:00:02Z\nCommand exited with code 0.',
+      }),
+      JSON.stringify({
+        step_index: 3,
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-03T10:00:05Z',
+        tool_calls: [
+          {
+            name: 'run_command',
+            arguments: { CommandLine: 'Get-ChildItem . | Where-Object { $_.Extension -eq ".mjs" }' },
+          },
+        ],
+      }),
+      JSON.stringify({
+        step_index: 4,
+        source: 'MODEL',
+        type: 'GENERIC',
+        created_at: '2026-12-03T10:00:06Z',
+        content: 'Completed At: 2026-12-03T10:00:06Z\nCommand exited with code 0.',
+      }),
+    ].join('\n') + '\n'
+  );
+  const psReceipt = generateReceiptV1({ conversationId: 'c-ps', transcriptPath: psLog });
+  assert.equal(psReceipt.verdict, 'verified');
+  assert.equal(psReceipt.commandStats.verification, 1);
+  assert.equal(psReceipt.commandStats.explore, 1);
+  assert.match(psReceipt.plainSummary, /退出码 0/);
+
+  // 4. 多仓父目录只读扫描 1 层子仓（1 干净 + 1 脏仓）
+  const multiParent = path.join(root, 'workspace-parent');
+  const repoA = path.join(multiParent, 'repo-clean');
+  const repoB = path.join(multiParent, 'repo-dirty');
+  fs.mkdirSync(repoA, { recursive: true });
+  fs.mkdirSync(repoB, { recursive: true });
+  const initA = spawnSync('git', ['init'], { cwd: repoA, encoding: 'utf8', windowsHide: true });
+  const initB = spawnSync('git', ['init'], { cwd: repoB, encoding: 'utf8', windowsHide: true });
+  if (initA.status === 0 && initB.status === 0) {
+    fs.writeFileSync(path.join(repoB, 'dirty.txt'), 'changed\n');
+    const multiSnap = collectGitSnapshot(multiParent);
+    assert.equal(multiSnap.available, true);
+    assert.equal(multiSnap.isMultiRepo, true);
+    assert.equal(multiSnap.repoCount, 2);
+    assert.equal(multiSnap.clean, false);
+    assert.equal(multiSnap.dirtyCount, 1);
+    assert.equal(multiSnap.repos.find((r) => r.name === 'repo-clean').clean, true);
+    assert.equal(multiSnap.repos.find((r) => r.name === 'repo-dirty').clean, false);
+  }
+});
