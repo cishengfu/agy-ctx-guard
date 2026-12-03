@@ -274,10 +274,10 @@ textarea {
 .main {
   flex: 1 1 auto;
   overflow-y: auto;
-  padding: 12px 14px 20px;
+  padding: 14px 16px 24px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -289,6 +289,12 @@ textarea {
   .card {
     transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
   }
+}
+
+.panel-enter:not(.grid-2) {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 @keyframes panelFadeIn {
@@ -305,7 +311,7 @@ textarea {
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 12px;
+  gap: 14px;
 }
 
 @media (min-width: 820px) {
@@ -353,7 +359,7 @@ textarea {
 .stats-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
 @media (min-width: 620px) {
@@ -692,7 +698,7 @@ textarea {
 }
 
 .manual-copy-box {
-  margin: 0 0 12px;
+  margin: 0;
   padding: 10px 12px;
   border-radius: 8px;
   background: var(--bg-2);
@@ -718,7 +724,7 @@ textarea {
 }
 
 .explore-fold {
-  margin-top: 10px;
+  margin-top: 0;
   border: 1px dashed var(--bd-1);
   border-radius: 8px;
   padding: 8px 10px;

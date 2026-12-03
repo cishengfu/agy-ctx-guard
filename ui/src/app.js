@@ -839,8 +839,17 @@ function renderAuditTab() {
   const audit = state.snapshot?.audit;
   if (!audit) return '<div class="empty-box">暂无插件审计数据。</div>';
   const t = audit.totals || {};
-  const budgetPct = Math.min(100, Math.round((Number(t.budgetPct) || 0) * 100));
+  const rulePct = Math.min(100, Math.round((Number(t.budgetPct) || 0) * 100));
+  const combinedTokens = t.totalCombinedAlwaysOnTokens ?? t.totalRuleTokens ?? 0;
+  const combinedPct = Math.min(
+    100,
+    Math.round((Number(t.combinedBudgetPct ?? t.budgetPct) || 0) * 100)
+  );
   const warnings = t.customAgentWarnings || [];
+  const healthWarnings = audit.healthWarnings || [];
+  const eagerTools = t.totalEagerMcpTools || 0;
+  const lazyTools = t.totalLazyMcpTools || 0;
+  const hookHandlers = t.totalHookHandlers || 0;
 
   return `
     <div class="panel-enter">
@@ -851,14 +860,14 @@ function renderAuditTab() {
           <span class="stat-hint">Skills 共 ${t.totalSkills || 0} 个</span>
         </div>
         <div class="stat-tile">
-          <span class="stat-label">常驻规则估算</span>
-          <span class="stat-value t-num">${esc(formatTokens(t.totalRuleTokens || 0))}</span>
-          <span class="stat-hint">${t.totalRuleFiles || 0} 份规则（占预算 ${budgetPct}%）</span>
+          <span class="stat-label">综合常驻估算</span>
+          <span class="stat-value t-num">${esc(formatTokens(combinedTokens))}</span>
+          <span class="stat-hint">规则 ${esc(formatTokens(t.totalRuleTokens || 0))} + MCP ${esc(formatTokens(t.totalEagerMcpTokens || 0))} · 占预算 ${combinedPct}%</span>
         </div>
         <div class="stat-tile">
-          <span class="stat-label">MCP / Hook</span>
-          <span class="stat-value t-num">${t.totalMcpServers || 0} / ${t.totalHookPlugins || 0}</span>
-          <span class="stat-hint">绝不读取 env 凭据</span>
+          <span class="stat-label">MCP 工具 / Hook</span>
+          <span class="stat-value t-num">${eagerTools} 常驻${lazyTools > 0 ? ` + ${lazyTools} 懒` : ''}</span>
+          <span class="stat-hint">${t.totalMcpServers || 0} 服务 · ${t.totalHookPlugins || 0} Hook插件/${hookHandlers}挂载</span>
         </div>
         <div class="stat-tile">
           <span class="stat-label">4 倍扣额风险</span>
@@ -873,33 +882,49 @@ function renderAuditTab() {
           : '<div class="banner ok"><span>4 倍扣额检查通过：未发现 <code>plugins/*/agents/</code> 自定义 Agent 定义。</span></div>'
       }
 
+      ${
+        healthWarnings.length > 0
+          ? `<div class="banner warn"><div><strong>瘦身提醒：</strong>${healthWarnings.map(esc).join('；')}</div></div>`
+          : ''
+      }
+
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">常驻规则预算占比（参考上限 ${esc(formatTokens(t.budgetTokens || 20000))}）</h2>
+          <h2 class="card-title">综合常驻预算占比（参考上限 ${esc(formatTokens(t.budgetTokens || 20000))}）</h2>
           <span class="card-sub maskable">${esc(audit.pluginsDir)}</span>
         </div>
         <div class="meter-track">
-          <div class="meter-fill ${budgetPct > 15 ? 'orange' : ''}" style="width:${budgetPct}%"></div>
+          <div class="meter-fill ${combinedPct > 60 || rulePct > 15 ? 'orange' : ''}" style="width:${combinedPct}%"></div>
+        </div>
+        <div class="card-sub t-num">
+          构成：常驻规则 ${esc(formatTokens(t.totalRuleTokens || 0))}（${t.totalRuleFiles || 0} 份，占 ${rulePct}%）+ Eager MCP Schema ${esc(formatTokens(t.totalEagerMcpTokens || 0))}（${eagerTools} 工具）${lazyTools > 0 ? `｜另有 ${lazyTools} 个懒加载工具（约 ${esc(formatTokens(t.totalLazyMcpTokens || 0))} tok，平时不占上下文）` : ''}
         </div>
         <div class="list">
           ${(audit.plugins || [])
             .map((p) => {
               const hasRisk = p.customAgents?.hasCustomAgents || p.manifestError;
+              const alwaysTok = p.alwaysOnTokens ?? p.rules?.estimatedTokens ?? 0;
+              const mt = p.mcpTools || {};
+              const mcpDetail =
+                p.mcpServers.length > 0
+                  ? `${p.mcpServers.length}[${esc(p.mcpServers.join(','))}]${mt.total > 0 ? `(${mt.eager}常驻${mt.lazy > 0 ? `/${mt.lazy}懒` : ''}${mt.eagerTokens > 0 ? `, ${mt.eagerTokens} tok` : ''})` : ''}`
+                  : '0';
+              const hookHandlersItem = p.hookHandlers ?? p.hooks.length;
               return `
                 <div class="item-card">
                   <div class="item-top">
                     <span class="item-title">${esc(p.displayName ? `${p.dirName} · ${p.displayName}` : p.dirName)}</span>
                     <div style="display:flex;gap:5px;align-items:center;">
                       ${p.version ? `<span class="pill t-num">v${esc(p.version)}</span>` : ''}
-                      ${hasRisk ? '<span class="pill danger">风险</span>' : `<span class="pill t-num">${p.rules.estimatedTokens} tok</span>`}
+                      ${hasRisk ? '<span class="pill danger">风险</span>' : `<span class="pill t-num">${alwaysTok} tok</span>`}
                     </div>
                   </div>
                   <div class="item-meta t-num">
                     <span>规则 ${p.rules.files} 份 (${p.rules.estimatedTokens} tok)</span>
                     <span>·</span>
-                    <span>MCP ${p.mcpServers.length}${p.mcpServers.length ? `[${esc(p.mcpServers.join(','))}]` : ''}</span>
+                    <span>MCP ${mcpDetail}</span>
                     <span>·</span>
-                    <span>Hooks ${p.hooks.length}</span>
+                    <span>Hooks ${p.hooks.length} 类/${hookHandlersItem} 挂载</span>
                     <span>·</span>
                     <span>Skills ${p.skillsCount}</span>
                   </div>

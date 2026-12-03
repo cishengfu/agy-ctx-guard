@@ -73,6 +73,7 @@ function buildSnapshot(dataDir, opts = {}) {
 
   const auditReport = auditInstalledPlugins(pluginsDir, {
     budgetTokens: Number(opts.budgetTokens) || 20000,
+    mcpCacheDir: path.join(agyRoot, 'mcp'),
   });
 
   // 精简插件明细字段以保持快照体积轻量
@@ -90,9 +91,19 @@ function buildSnapshot(dataDir, opts = {}) {
         estimatedTokens: p.rules.estimatedTokens,
       },
       mcpServers: p.mcpServers,
+      mcpTools: {
+        total: p.mcpTools.total,
+        eager: p.mcpTools.eager,
+        lazy: p.mcpTools.lazy,
+        eagerTokens: p.mcpTools.eagerTokens,
+        lazyTokens: p.mcpTools.lazyTokens,
+        cacheFound: p.mcpTools.cacheFound,
+      },
       hooks: p.hooks,
+      hookHandlers: p.hookHandlers,
       skillsCount: p.skills.length,
       customAgents: p.customAgents,
+      alwaysOnTokens: p.alwaysOnTokens,
     })),
   };
 
@@ -318,6 +329,7 @@ function handleToolCall(name, args) {
     if (action === 'audit') {
       const report = auditInstalledPlugins(pluginsDir, {
         budgetTokens: Number(args.budgetTokens) || 20000,
+        mcpCacheDir: path.join(agyRoot, 'mcp'),
       });
       return appResult(formatAuditReport(report), { action: 'audit', ...report });
     }

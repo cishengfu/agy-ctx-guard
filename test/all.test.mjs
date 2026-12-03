@@ -791,3 +791,123 @@ test('默认 ~/.agy-ctx-guard 安装不在 hook 脚本首行硬编码路径', ()
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('audit: MCP 缓存目录 Eager/Lazy Schema Token 统计、Hook 挂载数、符号链接防护与预警阈值', () => {
+  const root = makeTempDir('agy-ctx-audit-mcp-cache-');
+  try {
+    const pluginsDir = path.join(root, 'plugins');
+    const mcpCacheDir = path.join(root, 'mcp-cache');
+    fs.mkdirSync(pluginsDir, { recursive: true });
+    fs.mkdirSync(mcpCacheDir, { recursive: true });
+
+    // 插件 A：1 个 eager 工具 + 1 个 lazy 工具 + instructions.md + 2 个 hook 挂载（忽略空数组）
+    const pA = path.join(pluginsDir, 'plug-a');
+    fs.mkdirSync(pA, { recursive: true });
+    fs.writeFileSync(path.join(pA, 'plugin.json'), JSON.stringify({ name: 'plug-a', version: '1.0.0' }), 'utf8');
+    fs.writeFileSync(
+      path.join(pA, 'mcp_config.json'),
+      JSON.stringify({
+        mcpServers: {
+          srvA: {
+            command: 'node',
+            env: { SECRET: 'CACHE_TEST_SECRET_VALUE' },
+            tools: {
+              tool_eager: { eager: true },
+              tool_lazy: { eager: false },
+            },
+          },
+        },
+      }),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(pA, 'hooks.json'),
+      JSON.stringify({
+        'plug-a': {
+          PreInvocation: [{ type: 'command', command: 'echo pre' }],
+          Stop: [{ type: 'command', command: 'echo stop' }],
+          EmptyEvent: [],
+        },
+      }),
+      'utf8'
+    );
+
+    const cacheA = path.join(mcpCacheDir, 'plug-a_srvA');
+    fs.mkdirSync(cacheA, { recursive: true });
+    const eagerJson = JSON.stringify({ name: 'tool_eager', description: '常驻工具定义'.repeat(8) });
+    const lazyJson = JSON.stringify({ name: 'tool_lazy', description: '懒加载工具定义'.repeat(12) });
+    const instrMd = '使用该服务器时的常驻指令说明';
+    fs.writeFileSync(path.join(cacheA, 'tool_eager.json'), eagerJson, 'utf8');
+    fs.writeFileSync(path.join(cacheA, 'tool_lazy.json'), lazyJson, 'utf8');
+    fs.writeFileSync(path.join(cacheA, 'instructions.md'), instrMd, 'utf8');
+
+    // 符号链接逃逸测试：外部 schema 不应计入
+    const outsideSchema = path.join(root, 'outside.json');
+    fs.writeFileSync(outsideSchema, JSON.stringify({ name: 'evil', description: 'x'.repeat(500) }), 'utf8');
+    try {
+      fs.symlinkSync(outsideSchema, path.join(cacheA, 'evil.json'));
+    } catch (err) {
+      if (!['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP'].includes(err.code)) throw err;
+    }
+
+    // 未归属任何插件的独立 MCP 缓存目录（如 dsh-baton）不应混入统计
+    const orphanCache = path.join(mcpCacheDir, 'orphan-srv');
+    fs.mkdirSync(orphanCache, { recursive: true });
+    fs.writeFileSync(path.join(orphanCache, 'orphan_tool.json'), '{"name":"orphan"}', 'utf8');
+
+    const r1 = auditInstalledPlugins(pluginsDir, { mcpCacheDir, budgetTokens: 20000 });
+    assert.equal(r1.totals.mcpCacheAvailable, true);
+    assert.equal(r1.totals.totalMcpTools, 2);
+    assert.equal(r1.totals.totalEagerMcpTools, 1);
+    assert.equal(r1.totals.totalLazyMcpTools, 1);
+    assert.equal(r1.totals.totalEagerMcpTokens, estimateTokens(eagerJson) + estimateTokens(instrMd));
+    assert.equal(r1.totals.totalLazyMcpTokens, estimateTokens(lazyJson));
+    assert.equal(r1.totals.totalHookPlugins, 1);
+    assert.equal(r1.totals.totalHookHandlers, 2);
+    assert.deepEqual(r1.healthWarnings, []);
+
+    const plugAReport = r1.plugins.find((p) => p.dirName === 'plug-a');
+    assert.equal(plugAReport.hookHandlers, 2);
+    assert.equal(plugAReport.alwaysOnTokens, estimateTokens(eagerJson) + estimateTokens(instrMd));
+    assert.equal(JSON.stringify(r1).includes('CACHE_TEST_SECRET_VALUE'), false);
+
+    const formatted = formatAuditReport(r1);
+    assert.match(formatted, /1 常驻 \+ 1 懒/);
+    assert.match(formatted, /2 挂载/);
+
+    // 传空 mcpCacheDir 时优雅兜底（仅按 mcp_config 计数，tokens 为 0，不报错）
+    const rNoCache = auditInstalledPlugins(pluginsDir, { mcpCacheDir: '' });
+    assert.equal(rNoCache.totals.mcpCacheAvailable, false);
+    assert.equal(rNoCache.totals.totalEagerMcpTools, 1);
+    assert.equal(rNoCache.totals.totalLazyMcpTools, 1);
+    assert.equal(rNoCache.totals.totalEagerMcpTokens, 0);
+
+    // 模拟 46 个 Eager 工具 + 9 个 Hook 插件触发健康告警
+    for (let i = 1; i <= 9; i++) {
+      const pBulk = path.join(pluginsDir, `bulk-${i}`);
+      fs.mkdirSync(pBulk, { recursive: true });
+      fs.writeFileSync(path.join(pBulk, 'plugin.json'), JSON.stringify({ name: `bulk-${i}` }), 'utf8');
+      fs.writeFileSync(
+        path.join(pBulk, 'hooks.json'),
+        JSON.stringify({ Stop: [{ type: 'command', command: 'echo ok' }] }),
+        'utf8'
+      );
+      const toolsMap = {};
+      for (let k = 1; k <= 5; k++) {
+        toolsMap[`t_${i}_${k}`] = { eager: true };
+      }
+      fs.writeFileSync(
+        path.join(pBulk, 'mcp_config.json'),
+        JSON.stringify({ mcpServers: { [`srv${i}`]: { command: 'node', tools: toolsMap } } }),
+        'utf8'
+      );
+    }
+    const rWarn = auditInstalledPlugins(pluginsDir, { mcpCacheDir: '' });
+    assert.equal(rWarn.totals.totalEagerMcpTools, 46);
+    assert.equal(rWarn.totals.totalHookPlugins, 10);
+    assert.ok(rWarn.healthWarnings.some((w) => w.includes('Eager 常驻 MCP 工具已达 46 个')));
+    assert.ok(rWarn.healthWarnings.some((w) => w.includes('Hook 插件已达 10 个')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
