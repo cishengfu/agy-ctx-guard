@@ -192,7 +192,7 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     res = evaluateContextGuard(dir, { conversationId: convId, transcriptPath: trPath });
     assert.equal(res.emit, false);
 
-    // 3. 橙灯 (308K / 400K = 77%) -> 跨档升级立即提醒
+    // 3. 橙灯 (308K / 400K = 77%) -> 跨档升级立即提醒（已装哈基秘书时不提示手写 3 要素交接）
     writeTranscriptLines(trPath, [userStep(4), plannerStep(9, 'gemini-4-neon-high', 8000, 300000)]);
     res = evaluateContextGuard(
       dir,
@@ -204,11 +204,14 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     assert.equal(res.userMarkdown, '');
     assert.match(res.aiNotice, /308\.0K/);
     assert.match(res.aiNotice, /billion-context/);
-    assert.match(res.aiNotice, /3 要素/);
+    assert.match(res.aiNotice, /哈基秘书/);
+    assert.match(res.aiNotice, /无需手写交接/);
+    assert.equal(/3 要素/.test(res.aiNotice), false);
+    assert.equal(/简明现状交接/.test(res.aiNotice), false);
     assert.match(res.aiNotice, /兜底/);
     assertTailQuoteFormat(res.aiNotice);
 
-    // 4. 红灯 (366K / 400K = 91.5%) -> 每轮必提醒，每 2 轮附交接要求
+    // 4. 红灯 (366K / 400K = 91.5%) -> 已装哈基秘书时每轮仅吹哨，不附手写 3 要素交接要求
     writeTranscriptLines(trPath, [userStep(14), plannerStep(16, 'gemini-4-neon-high', 6000, 360000)]);
     res = evaluateContextGuard(
       dir,
@@ -218,20 +221,74 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     assert.equal(res.level, 'red');
     assert.equal(res.emit, true);
     assert.match(res.aiNotice, /366\.0K/);
-    assert.match(res.aiNotice, /3 要素/);
+    assert.match(res.aiNotice, /哈基秘书/);
+    assert.match(res.aiNotice, /无需手写交接/);
     assert.match(res.aiNotice, /兜底/);
-    assert.match(res.aiNotice, /简明现状交接/);
+    assert.equal(/3 要素/.test(res.aiNotice), false);
+    assert.equal(/简明现状交接/.test(res.aiNotice), false);
     assert.equal(res.aiNotice.includes('。，'), false);
     assertTailQuoteFormat(res.aiNotice);
 
     writeTranscriptLines(trPath, [userStep(18), plannerStep(20, 'gemini-4-neon-high', 6000, 368000)]);
-    res = evaluateContextGuard(dir, { conversationId: convId, transcriptPath: trPath });
+    res = evaluateContextGuard(
+      dir,
+      { conversationId: convId, transcriptPath: trPath },
+      { agyMemoryInstalled: true, billionContextActive: false }
+    );
     assert.equal(res.emit, true);
     assert.match(res.aiNotice, /374\.0K/);
+    assert.equal(/3 要素/.test(res.aiNotice), false);
     assert.equal(/简明现状交接/.test(res.aiNotice), false);
 
     writeTranscriptLines(trPath, [userStep(22), plannerStep(24, 'gemini-4-neon-high', 6000, 376000)]);
-    res = evaluateContextGuard(dir, { conversationId: convId, transcriptPath: trPath });
+    res = evaluateContextGuard(
+      dir,
+      { conversationId: convId, transcriptPath: trPath },
+      { agyMemoryInstalled: true, billionContextActive: false }
+    );
+    assert.equal(res.emit, true);
+    assert.equal(/3 要素/.test(res.aiNotice), false);
+    assert.equal(/简明现状交接/.test(res.aiNotice), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('guard (uninstalled agy-memory): 纯开源用户仍保留 3 要素交接提示与红灯每 2 轮交接节律', () => {
+  const dir = makeTempDir('agy-ctx-guard-');
+  try {
+    ensureDataDir(dir);
+    const trPath = path.join(dir, 'transcript.jsonl');
+    const convId = 'conv-oss-handoff';
+    const opts = { agyMemoryInstalled: false, billionContextActive: false };
+
+    // 橙灯 (308K / 400K = 77%) -> 保留 3 要素交接提示
+    writeTranscriptLines(trPath, [userStep(0), plannerStep(2, 'gemini-4-neon-high', 8000, 300000)]);
+    let res = evaluateContextGuard(dir, { conversationId: convId, transcriptPath: trPath }, opts);
+    assert.equal(res.level, 'orange');
+    assert.equal(res.emit, true);
+    assert.match(res.aiNotice, /3 要素/);
+    assertTailQuoteFormat(res.aiNotice);
+
+    // 红灯第 1 轮 -> 含 3 要素与简明现状交接
+    writeTranscriptLines(trPath, [userStep(4), plannerStep(6, 'gemini-4-neon-high', 6000, 360000)]);
+    res = evaluateContextGuard(dir, { conversationId: convId, transcriptPath: trPath }, opts);
+    assert.equal(res.level, 'red');
+    assert.equal(res.emit, true);
+    assert.match(res.aiNotice, /3 要素/);
+    assert.match(res.aiNotice, /简明现状交接/);
+    assertTailQuoteFormat(res.aiNotice);
+
+    // 红灯第 2 轮 -> 跳过简明现状交接
+    writeTranscriptLines(trPath, [userStep(8), plannerStep(10, 'gemini-4-neon-high', 6000, 368000)]);
+    res = evaluateContextGuard(dir, { conversationId: convId, transcriptPath: trPath }, opts);
+    assert.equal(res.emit, true);
+    assert.match(res.aiNotice, /3 要素/);
+    assert.equal(/简明现状交接/.test(res.aiNotice), false);
+
+    // 红灯第 3 轮 -> 间隔达到 2 轮，再次附带简明现状交接
+    writeTranscriptLines(trPath, [userStep(12), plannerStep(14, 'gemini-4-neon-high', 6000, 376000)]);
+    res = evaluateContextGuard(dir, { conversationId: convId, transcriptPath: trPath }, opts);
     assert.equal(res.emit, true);
     assert.match(res.aiNotice, /简明现状交接/);
   } finally {
