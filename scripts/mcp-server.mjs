@@ -4,10 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { auditInstalledPlugins, formatAuditReport } from '../lib/audit.mjs';
-import { ensureDataDir, getDataDir, readConfig, readLatestStatus, saveConfig } from '../lib/config.mjs';
+import { DEFAULT_CONFIG, ensureDataDir, getDataDir, readConfig, readLatestStatus, saveConfig } from '../lib/config.mjs';
 import { detectIntegrations, formatTokensShort } from '../lib/guard.mjs';
 import { generateReceiptV1 } from '../lib/receipt.mjs';
-import { scanSentinelInbox } from '../lib/sqlite-observer.mjs';
+import { redactSensitiveText, scanSentinelInbox } from '../lib/sqlite-observer.mjs';
 
 const APP_URI = 'ui://agy-ctx-guard/sentinel.html';
 const APP_MIME = 'text/html;profile=mcp-app';
@@ -50,6 +50,9 @@ function resolvePluginsDir() {
 function readAppHtml() {
   const overridePath = process.env.AGY_CTX_GUARD_APP_HTML?.trim();
   const targetPath = overridePath ? path.resolve(overridePath) : DEFAULT_APP_HTML_PATH;
+  if (!overridePath && !fs.lstatSync(path.dirname(targetPath), { throwIfNoEntry: false })?.isDirectory()) {
+    throw new SentinelError('面板目录缺失或类型异常，请确认已安装所选插件。');
+  }
   const stat = fs.lstatSync(targetPath, { throwIfNoEntry: false });
   if (path.extname(targetPath).toLowerCase() !== '.html' || !stat || stat.isSymbolicLink() || !stat.isFile()) {
     throw new SentinelError('请先构建哈基哨兵面板（node scripts/build-ui.mjs）。');
@@ -57,10 +60,59 @@ function readAppHtml() {
   return fs.readFileSync(targetPath, 'utf8');
 }
 
+function configNumber(value, fallback) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+// 旧配置允许任意扩展字段。只序列化哨兵定义的业务字段，原文件仍由配置模块保留。
+function publicConfig(dataDir) {
+  const raw = readConfig(dataDir);
+  const result = {};
+  for (const [key, fallback] of Object.entries(DEFAULT_CONFIG)) {
+    if (typeof fallback === 'number') result[key] = configNumber(raw[key], fallback);
+    if (typeof fallback === 'boolean') result[key] = typeof raw[key] === 'boolean' ? raw[key] : fallback;
+  }
+  result.deliveryMode = raw.deliveryMode === 'hybrid' ? 'hybrid' : 'ai';
+  result.thresholds = Object.fromEntries(Object.entries(DEFAULT_CONFIG.thresholds).map(
+    ([key, fallback]) => [key, configNumber(raw.thresholds[key], fallback)]
+  ));
+  result.integrations = Object.fromEntries(Object.keys(DEFAULT_CONFIG.integrations).map(
+    key => [key, typeof raw.integrations[key] === 'boolean' ? raw.integrations[key] : 'auto']
+  ));
+  result.modelWindows = Object.fromEntries(Object.entries(raw.modelWindows).flatMap(([key, value]) => {
+    const n = configNumber(value, 0);
+    return n > 0 && redactSensitiveText(key) === key ? [[key, n]] : [];
+  }));
+  return result;
+}
+
+function publicStatus(dataDir) {
+  const raw = readLatestStatus(dataDir);
+  if (!raw) return null;
+  const result = {};
+  for (const key of ['schemaVersion', 'currentTokens', 'inputTokens', 'cacheReadTokens', 'outputTokens',
+    'cacheHitRate', 'effectiveBudget', 'physicalWindow', 'comfortPct', 'physicalPct']) {
+    if (Object.hasOwn(raw, key)) result[key] = configNumber(raw[key], 0);
+  }
+  for (const key of ['conversationId', 'model', 'updatedAt']) {
+    if (typeof raw[key] === 'string') result[key] = redactSensitiveText(raw[key]);
+  }
+  if (['green', 'yellow', 'orange', 'red'].includes(raw.level)) result.level = raw.level;
+  if (raw.integrations && typeof raw.integrations === 'object') {
+    result.integrations = {
+      hasAgyMemory: raw.integrations.hasAgyMemory === true,
+      hasBillionContext: raw.integrations.hasBillionContext === true,
+    };
+  }
+  return result;
+}
+
 function buildSnapshot(dataDir, opts = {}) {
   ensureDataDir(dataDir);
-  const config = readConfig(dataDir);
-  const latestStatus = readLatestStatus(dataDir);
+  const config = publicConfig(dataDir);
+  const latestStatus = publicStatus(dataDir);
   const integrations = detectIntegrations(config);
   const agyRoot = resolveAgyRoot();
   const pluginsDir = resolvePluginsDir();
@@ -280,10 +332,10 @@ function handleToolCall(name, args) {
   if (name === 'sentinel_inspect') {
     const action = typeof args.action === 'string' && args.action.trim() ? args.action.trim() : 'status';
     ensureDataDir(dataDir);
-    const config = readConfig(dataDir);
+    const config = publicConfig(dataDir);
 
     if (action === 'status') {
-      const latestStatus = readLatestStatus(dataDir);
+      const latestStatus = publicStatus(dataDir);
       const integrations = detectIntegrations(config);
       return appResult(formatStatusSummary(latestStatus, config), {
         action: 'status',
@@ -354,6 +406,7 @@ function handleToolCall(name, args) {
   }
 
   if (name === 'sentinel_ui_config_save') {
+    if (!Object.hasOwn(args, 'patch')) throw new SentinelError('缺少必填配置补丁 patch。');
     saveConfig(dataDir, args.patch);
     const snapshot = buildSnapshot(dataDir);
     return appResult('配置已保存', snapshot);

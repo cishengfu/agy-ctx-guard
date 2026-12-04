@@ -5,7 +5,7 @@
   "private": true,
   "description": "哈基哨兵（AGY Sentinel）：Antigravity 独立左侧栏运行时哨戒控制台——双标尺上下文水位预警、只读 SQLite 多会话监控、客观退出码交付回执（ReceiptV1）与插件常驻开销审计",
   "scripts": {
-    "test": "node --test test/all.test.mjs test/sentinel.test.mjs",
+    "test": "node --test test/all.test.mjs test/sentinel.test.mjs test/config-audit-fixes.test.mjs test/install-fixes.test.mjs test/mcp-fixes.test.mjs test/observer-receipt-fixes.test.mjs test/ui-fixes.test.mjs",
     "audit": "node scripts/audit.mjs",
     "build:ui": "node scripts/build-ui.mjs",
     "mcp": "node scripts/mcp-server.mjs",

@@ -116,9 +116,9 @@ function initConfigDraft(cfg) {
     comfortCap: Number(cfg.comfortCap) || 400000,
     stalledMinutes: Number(cfg.stalledMinutes) || 5,
     redAiIntervalTurns: Number(cfg.redAiIntervalTurns) || 2,
-    yellowPct: Math.round((Number(cfg.thresholds?.yellow) || 0.6) * 100),
-    orangePct: Math.round((Number(cfg.thresholds?.orange) || 0.75) * 100),
-    redPct: Math.round((Number(cfg.thresholds?.red) || 0.9) * 100),
+    yellowPct: Number(((Number(cfg.thresholds?.yellow) || 0.6) * 100).toFixed(2)),
+    orangePct: Number(((Number(cfg.thresholds?.orange) || 0.75) * 100).toFixed(2)),
+    redPct: Number(((Number(cfg.thresholds?.red) || 0.9) * 100).toFixed(2)),
     enableAiNotice: cfg.enableAiNotice !== false,
     enableUserBanner: cfg.enableUserBanner !== false,
     enableCompactReliefBanner: cfg.enableCompactReliefBanner !== false,
@@ -235,9 +235,10 @@ async function saveConfigForm() {
     if (res?.isError) {
       state.configError = res.content?.[0]?.text || '保存配置失败，请检查参数范围。';
     } else {
-      state.configDirty = false;
+      const editedWhileSaving = state.configDraft !== d;
+      state.configDirty = editedWhileSaving;
       if (res?.structuredContent) applySnapshot(res.structuredContent, false);
-      showToast('配置已原子保存');
+      showToast(editedWhileSaving ? '已保存上一次提交，新修改仍待保存' : '配置已原子保存');
     }
   } catch (err) {
     state.configError = err?.message || '保存配置请求失败';
@@ -376,7 +377,7 @@ function renderInboxTab() {
         <div class="stat-tile">
           <span class="stat-label">疑似停滞</span>
           <span class="stat-value t-num">${stats.stalledCount || 0}</span>
-          <span class="stat-hint">阈值 ≥ ${snap?.config?.stalledMinutes || 5} 分钟</span>
+          <span class="stat-hint">阈值 ≥ ${esc(snap?.config?.stalledMinutes || 5)} 分钟</span>
         </div>
         <div class="stat-tile">
           <span class="stat-label">已过滤定时器</span>
@@ -584,15 +585,15 @@ function renderWatermarkTab() {
                 </div>
                 <div class="field">
                   <label for="cfg-yellow">黄灯阈值 (%)</label>
-                  <input id="cfg-yellow" class="input t-num" type="number" min="10" max="95" data-cfg="yellowPct" value="${esc(d.yellowPct)}" />
+                  <input id="cfg-yellow" class="input t-num" type="number" step="0.01" min="10" max="95" data-cfg="yellowPct" value="${esc(d.yellowPct)}" />
                 </div>
                 <div class="field">
                   <label for="cfg-orange">橙灯阈值 (%)</label>
-                  <input id="cfg-orange" class="input t-num" type="number" min="15" max="98" data-cfg="orangePct" value="${esc(d.orangePct)}" />
+                  <input id="cfg-orange" class="input t-num" type="number" step="0.01" min="15" max="98" data-cfg="orangePct" value="${esc(d.orangePct)}" />
                 </div>
                 <div class="field">
                   <label for="cfg-red">红灯阈值 (%)</label>
-                  <input id="cfg-red" class="input t-num" type="number" min="20" max="100" data-cfg="redPct" value="${esc(d.redPct)}" />
+                  <input id="cfg-red" class="input t-num" type="number" step="0.01" min="20" max="100" data-cfg="redPct" value="${esc(d.redPct)}" />
                 </div>
                 <div class="field">
                   <label for="cfg-stalled">收件箱停滞判定 (分钟)</label>
@@ -1046,7 +1047,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   const cfgKey = e.target.getAttribute?.('data-cfg');
   if (cfgKey && state.configDraft) {
-    state.configDraft[cfgKey] = e.target.value;
+    state.configDraft = { ...state.configDraft, [cfgKey]: e.target.value };
     state.configDirty = true;
     return;
   }
@@ -1058,14 +1059,14 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   const cfgKey = e.target.getAttribute?.('data-cfg');
   if (cfgKey && state.configDraft) {
-    state.configDraft[cfgKey] = e.target.value;
+    state.configDraft = { ...state.configDraft, [cfgKey]: e.target.value };
     state.configDirty = true;
     render();
     return;
   }
   const boolKey = e.target.getAttribute?.('data-cfg-bool');
   if (boolKey && state.configDraft) {
-    state.configDraft[boolKey] = Boolean(e.target.checked);
+    state.configDraft = { ...state.configDraft, [boolKey]: Boolean(e.target.checked) };
     state.configDirty = true;
     render();
     return;

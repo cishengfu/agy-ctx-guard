@@ -95,6 +95,7 @@ function collectInstallFiles() {
 
   addFile('plugin.json');
   addFile('README.md');
+  if (!sourceStat('ui')?.isDirectory()) throw new Error('插件源目录缺失或类型异常：ui');
   addFile('ui/sentinel.html');
   visit('lib');
   visit('assets', true);
@@ -121,6 +122,15 @@ function readConfigJsonSafe(filePath, label) {
     throw new Error(`已有 ${label} 格式无效。`);
   }
   return parsed;
+}
+
+function copyMcpObject(parent, key, label) {
+  if (!Object.hasOwn(parent, key)) return {};
+  const value = parent[key];
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`已有 mcp_config.json 中的 ${label} 格式无法合并，原文件已保留。`);
+  }
+  return { ...value };
 }
 
 /**
@@ -274,10 +284,12 @@ export function installPlugin(opts = {}) {
   if (!ownMcp || typeof ownMcp !== 'object' || Array.isArray(ownMcp)) {
     throw new Error('已有 mcp_config.json 中的 agy-ctx-guard 格式无效，原文件已保留。');
   }
-  const ownEnv =
-    ownMcp.env && typeof ownMcp.env === 'object' && !Array.isArray(ownMcp.env) ? { ...ownMcp.env } : {};
-  const ownTools =
-    ownMcp.tools && typeof ownMcp.tools === 'object' && !Array.isArray(ownMcp.tools) ? { ...ownMcp.tools } : {};
+  const ownEnv = copyMcpObject(ownMcp, 'env', 'agy-ctx-guard.env');
+  const ownTools = copyMcpObject(ownMcp, 'tools', 'agy-ctx-guard.tools');
+  for (const toolName of ['sentinel_open', 'sentinel_inspect']) {
+    const existingTool = copyMcpObject(ownTools, toolName, `agy-ctx-guard.tools.${toolName}`);
+    ownTools[toolName] = { ...existingTool, eager: true };
+  }
 
   const runtime = resolveNodeRuntime();
   const mcpRuntime = resolveMcpRuntime();
@@ -308,14 +320,6 @@ export function installPlugin(opts = {}) {
     nextMcpEnv.AGY_CTX_GUARD_HOME = installedHome;
   } else {
     delete nextMcpEnv.AGY_CTX_GUARD_HOME;
-  }
-
-  for (const toolName of ['sentinel_open', 'sentinel_inspect']) {
-    const existingTool =
-      ownTools[toolName] && typeof ownTools[toolName] === 'object' && !Array.isArray(ownTools[toolName])
-        ? ownTools[toolName]
-        : {};
-    ownTools[toolName] = { ...existingTool, eager: true };
   }
 
   const mcpServerScript = path.join(targetDir, 'scripts', 'mcp-server.mjs');
