@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "pluginRoot": ".",
   "categories": ["context-cache", "monitoring-quota"],
-  "tags": ["antigravity", "context-guard", "kv-cache", "token-budget", "audit"],
+  "tags": ["antigravity", "sentinel", "context-guard", "kv-cache", "token-budget", "audit", "receipt", "mcp-app"],
   "platforms": ["win32", "darwin", "linux"],
   "releaseAsset": "agy-ctx-guard.tar.gz"
 }
