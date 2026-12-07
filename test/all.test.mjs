@@ -18,7 +18,7 @@ import {
 } from '../lib/config.mjs';
 import { readHookStdin } from '../lib/hook-io.mjs';
 import { readLatestContextMetrics } from '../lib/transcript.mjs';
-import { evaluateContextGuard, recordStopTelemetry } from '../lib/guard.mjs';
+import { detectIntegrations, evaluateContextGuard, recordStopTelemetry } from '../lib/guard.mjs';
 import { auditInstalledPlugins, estimateTokens, formatAuditReport } from '../lib/audit.mjs';
 import { installPlugin, resolveNodeRuntime } from '../scripts/install.mjs';
 import '../regression/install.mjs';
@@ -967,4 +967,85 @@ test('audit: MCP 缓存目录 Eager/Lazy Schema Token 统计、Hook 挂载数、
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('guard: auto 路径探针仅查固定目录且显式开关/选项短路查询', (t) => {
+  const profile = makeTempDir('agy-ctx-detect-');
+  t.after(() => fs.rmSync(profile, { recursive: true, force: true }));
+  const marker = path.join(profile, '.gemini', 'config', 'plugins', 'agy-memory');
+  t.mock.method(os, 'homedir', () => profile);
+  const queries = [];
+  t.mock.method(fs, 'existsSync', (entry) => (queries.push(entry), entry === marker));
+
+  const config = { integrations: { agyMemory: 'auto', billionContext: false } };
+  assert.deepEqual(detectIntegrations(config), { hasAgyMemory: true, hasBillionContext: false });
+  assert.deepEqual(queries, [marker]);
+  queries.length = 0;
+  for (const setting of [true, false]) {
+    config.integrations.agyMemory = setting;
+    assert.equal(detectIntegrations(config).hasAgyMemory, setting);
+    assert.equal(detectIntegrations(config, { agyMemoryInstalled: !setting }).hasAgyMemory, !setting);
+  }
+  assert.deepEqual(queries, []);
+});
+
+test('hooks 子进程端到端: 坏配置红灯下按安装态切换交接文案且零泄露', (t) => {
+  const root = makeTempDir('agy-ctx-handoff-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const [profile, data] = ['profile', 'data'].map((n) => path.join(root, n));
+  fs.mkdirSync(profile);
+  fs.mkdirSync(data);
+  const marker = path.join(profile, '.gemini', 'config', 'plugins', 'agy-memory');
+  const [configPath, statusPath, statePath, transcriptPath, manifestPath] = [
+    path.join(data, 'config.json'), path.join(data, 'latest-status.json'),
+    path.join(data, 'state.json'), path.join(root, 'transcript.jsonl'), path.join(marker, 'plugin.json'),
+  ];
+  const canary = 'SYNTHETIC_PRIVATE_FIELD_HANDOFF';
+  const damaged = Buffer.from(`{\r\n"test": "${canary}"`);
+  const manifest = JSON.stringify({ name: 'agy-memory', fixture: canary });
+  const transcript = [JSON.stringify(userStep(1, canary)), JSON.stringify(plannerStep(2, 'gemini-4', 6000, 360000))].join('\n') + '\n';
+  fs.writeFileSync(configPath, damaged);
+  fs.writeFileSync(transcriptPath, transcript);
+
+  const env = {
+    ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+    HOME: profile, USERPROFILE: profile, AGY_CTX_GUARD_HOME: data, TMPDIR: root, TEMP: root, TMP: root,
+  };
+  const runHook = (file, id) => {
+    const res = spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts', file)], {
+      cwd: root, env, input: JSON.stringify({ conversationId: id, transcriptPath }),
+      encoding: 'utf8', timeout: 5000, windowsHide: true,
+    });
+    assert.ifError(res.error);
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(res.stderr, '');
+    return JSON.parse(res.stdout);
+  };
+
+  for (const present of [false, true]) {
+    if (present) { fs.mkdirSync(marker, { recursive: true }); fs.writeFileSync(manifestPath, manifest); }
+    const id = present ? 'case-present' : 'case-absent';
+    const pre = runHook('hook-pre-invocation.mjs', id);
+    assert.equal(pre.injectSteps.length, 1);
+    const msg = pre.injectSteps[0].systemMessage;
+    assert.equal(Object.hasOwn(msg, 'metadata'), false);
+    assert.match(msg.systemMessage, /红色高负载区/);
+    assert.equal(msg.systemMessage.includes('简明现状交接'), !present);
+    assert.equal(msg.systemMessage.includes('3 要素'), !present);
+    assert.equal(msg.systemMessage.includes('无需手写交接'), present);
+    assert.equal(JSON.stringify(pre).includes(canary), false);
+    // 独立证明 Stop 重建了快照，避免把 PreInvocation 留下的结果算给 Stop。
+    fs.unlinkSync(statusPath);
+    assert.deepEqual(runHook('hook-stop.mjs', id), {});
+    const status = fs.readFileSync(statusPath, 'utf8');
+    const snap = JSON.parse(status);
+    assert.equal(snap.conversationId, id);
+    assert.equal(snap.level, 'red');
+    assert.deepEqual(snap.integrations, { hasAgyMemory: present, hasBillionContext: false });
+    assert.equal(status.includes(canary), false);
+    assert.equal(fs.readFileSync(statePath, 'utf8').includes(canary), false);
+    assert.deepEqual(fs.readFileSync(configPath), damaged);
+    assert.equal(fs.readFileSync(transcriptPath, 'utf8'), transcript);
+  }
+  assert.equal(fs.readFileSync(manifestPath, 'utf8'), manifest);
 });
