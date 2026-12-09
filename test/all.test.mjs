@@ -100,6 +100,10 @@ test('config: resolveModelBudget 按物理窗与黄金舒适上限取小，且�
     assert.equal(bGem3.physicalWindow, 1000000);
     assert.equal(bGem3.effectiveBudget, 400000);
 
+    const bOrch = resolveModelBudget('gemini-pro-orchestrator-neon', cfg);
+    assert.equal(bOrch.physicalWindow, 512000);
+    assert.equal(bOrch.effectiveBudget, 400000);
+
     const bClaude = resolveModelBudget('claude-sonnet-4', cfg);
     assert.equal(bClaude.physicalWindow, 200000);
     assert.equal(bClaude.effectiveBudget, 200000);
