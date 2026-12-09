@@ -523,7 +523,7 @@ function renderWatermarkTab() {
               </div>
               <div class="meter-wrap">
                 <div class="meter-label-row">
-                  <span>模型物理窗口（${esc(formatTokens(latest.physicalWindow))}）</span>
+                  <span>模型物理窗口（${esc(formatTokens(latest.physicalWindow))}${latest.usedDefaultWindow ? ' · 默认兜底' : ''}）</span>
                   <span class="t-num">${pPct}%</span>
                 </div>
                 <div class="meter-track"><div class="meter-fill" style="width:${pPct}%"></div></div>
@@ -542,7 +542,7 @@ function renderWatermarkTab() {
                 <div class="stat-tile">
                   <span class="stat-label">活跃模型</span>
                   <span class="stat-value" style="font-size:13px;word-break:break-all;">${esc(latest.model || 'unknown')}</span>
-                  <span class="stat-hint">${esc(formatLocalTime(latest.updatedAt))}</span>
+                  <span class="stat-hint">${latest.usedDefaultWindow ? '未命中 modelWindows，可在 config.json 新增前缀' : esc(formatLocalTime(latest.updatedAt))}</span>
                 </div>
               </div>
             `

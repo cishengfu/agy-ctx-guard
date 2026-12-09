@@ -12,6 +12,7 @@ import {
   ensureDataDir,
   getDataDir,
   readConfig,
+  readLatestStatus,
   readState,
   resolveModelBudget,
   writeState,
@@ -103,6 +104,12 @@ test('config: resolveModelBudget 按物理窗与黄金舒适上限取小，且�
     const bOrch = resolveModelBudget('gemini-pro-orchestrator-neon', cfg);
     assert.equal(bOrch.physicalWindow, 512000);
     assert.equal(bOrch.effectiveBudget, 400000);
+    assert.equal(bOrch.usedDefaultWindow, false);
+
+    const bUnknown = resolveModelBudget('mystery-next-v1', cfg);
+    assert.equal(bUnknown.physicalWindow, 200000);
+    assert.equal(bUnknown.effectiveBudget, 200000);
+    assert.equal(bUnknown.usedDefaultWindow, true);
 
     const bClaude = resolveModelBudget('claude-sonnet-4', cfg);
     assert.equal(bClaude.physicalWindow, 200000);
@@ -253,6 +260,28 @@ test('guard (默认 deliveryMode=ai): 绿静默 -> 黄/橙/红纯 systemMessage 
     assert.equal(res.emit, true);
     assert.equal(/3 要素/.test(res.aiNotice), false);
     assert.equal(/简明现状交接/.test(res.aiNotice), false);
+    assert.equal(res.aiNotice.includes('未识别模型'), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('guard: 未识别模型落入默认窗时在提醒与状态中标明模型名', () => {
+  const dir = makeTempDir('agy-ctx-unknown-model-');
+  try {
+    const trPath = path.join(dir, 'transcript.jsonl');
+    writeTranscriptLines(trPath, [
+      userStep(0),
+      plannerStep(2, 'mystery-next-v1', 10000, 120000),
+    ]);
+    const res = evaluateContextGuard(dir, { conversationId: 'conv-unknown', transcriptPath: trPath });
+    assert.equal(res.level, 'yellow');
+    assert.equal(res.emit, true);
+    assert.match(res.aiNotice, /未识别模型 mystery-next-v1 暂按默认窗/);
+    const latest = readLatestStatus(dir);
+    assert.equal(latest.model, 'mystery-next-v1');
+    assert.equal(latest.physicalWindow, 200000);
+    assert.equal(latest.usedDefaultWindow, true);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

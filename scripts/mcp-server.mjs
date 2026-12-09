@@ -100,6 +100,7 @@ function publicStatus(dataDir) {
     if (typeof raw[key] === 'string') result[key] = redactSensitiveText(raw[key]);
   }
   if (['green', 'yellow', 'orange', 'red'].includes(raw.level)) result.level = raw.level;
+  if (typeof raw.usedDefaultWindow === 'boolean') result.usedDefaultWindow = raw.usedDefaultWindow;
   if (raw.integrations && typeof raw.integrations === 'object') {
     result.integrations = {
       hasAgyMemory: raw.integrations.hasAgyMemory === true,
@@ -300,7 +301,8 @@ function formatStatusSummary(latest, config) {
   }
   const cPct = Math.round((Number(latest.comfortPct) || 0) * 100);
   const hit = Math.round((Number(latest.cacheHitRate) || 0) * 100);
-  return `最新会话 ${latest.conversationId?.slice(0, 8) || '-'}｜模型 ${latest.model || 'unknown'}｜水位 ${formatTokensShort(latest.currentTokens)}（舒适上限 ${cPct}% · 档位 ${latest.level} · 缓存命中 ${hit}%）`;
+  const fallbackNote = latest.usedDefaultWindow ? ' · 未识别模型暂按默认窗' : '';
+  return `最新会话 ${latest.conversationId?.slice(0, 8) || '-'}｜模型 ${latest.model || 'unknown'}｜水位 ${formatTokensShort(latest.currentTokens)}（舒适上限 ${cPct}% · 档位 ${latest.level} · 缓存命中 ${hit}%${fallbackNote}）`;
 }
 
 function formatInboxSummary(report) {
