@@ -1,6 +1,6 @@
 # 哈基哨兵（AGY Sentinel / agy-ctx-guard）· Agent 自动安装指引
 
-> 本文档专供 Antigravity / AI 编程助手在帮助用户安装 **`agy-ctx-guard`（哈基哨兵 v1.0.0）** 时阅读执行。
+> 本文档专供 Antigravity / AI 编程助手在帮助用户安装 **`agy-ctx-guard`（哈基哨兵 v1.1.0）** 时阅读执行。
 
 ## 首选：AGY Market 一键安装
 如果用户已安装 AGY Market，可直接推荐或执行：

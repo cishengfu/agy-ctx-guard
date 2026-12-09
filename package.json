@@ -1,6 +1,6 @@
 {
   "name": "agy-ctx-guard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "private": true,
   "description": "哈基哨兵（AGY Sentinel）：Antigravity 独立左侧栏运行时哨戒控制台——双标尺上下文水位预警、只读 SQLite 多会话监控、客观退出码交付回执（ReceiptV1）与插件常驻开销审计",

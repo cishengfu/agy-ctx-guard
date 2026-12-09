@@ -1,6 +1,6 @@
 # 哈基哨兵 · AGY Sentinel 详细指南（原理、对照与大白话翻译）
 
-> 本文档面向所有 Google Antigravity 用户，介绍 **`agy-ctx-guard`（v1.0.0，显示名：哈基哨兵 · AGY Sentinel）** 的设计初衷、**装上与没装的实际差异**，以及核心哨戒模块的工作原理：黄金舒适区双标尺水位预警、只读 SQLite 多会话收件箱、基于真实退出码的客观交付回执（`ReceiptV1`）与插件常驻开销健康审计。
+> 本文档面向所有 Google Antigravity 用户，介绍 **`agy-ctx-guard`（v1.1.0，显示名：哈基哨兵 · AGY Sentinel）** 的设计初衷、**装上与没装的实际差异**，以及核心哨戒模块的工作原理：黄金舒适区双标尺水位预警、只读 SQLite 多会话收件箱、基于真实退出码的客观交付回执（`ReceiptV1`）与插件常驻开销健康审计。
 
 ---
 
@@ -67,17 +67,17 @@
 ---
 
 ### 4. 插件常驻开销与健康审计
-- 只读扫描 `~/.gemini/config/plugins/` 下全部已安装插件：
-  - 统计每个插件的 `rules/*.md` 估算常驻 Token；
-  - 统计 MCP Server 数量与 Eager/Lazy 工具估算 Token（**绝不读取 env 凭据或密钥**）、Hooks 与 Skills；
+- 只读扫描 `~/.gemini/config/plugins/` 下全部已安装插件（并自动识别宿主 `config.json` 中的已禁用插件，避免计入活跃常驻开销）：
+  - 统计每个插件的 `rules/*.md` 估算常驻 Token 与 Skills 描述开销；
+  - 统计 MCP Server 数量与 Eager/Lazy 工具估算 Token 及宿主包装税（**绝不读取 env 凭据或密钥**）、Hooks 与 Skills；
   - 盘点是否存在 `agents/` 自定义 Agent 定义，并在常驻规则、Eager MCP 工具或 Hook 插件数超出健康阈值时给出瘦身建议。
 - 可在左侧栏「**插件审计**」Tab 可视化查看，也可在终端运行 `node scripts/audit.mjs`（支持 `--json`）。
 
 ---
 
-## 四、MCP 工具与极省上下文设计
+## 四、MCP 工具与零常驻上下文设计
 
-为了不把模型工具列表撑爆，哈基哨兵仅向模型暴露 **2 个 Eager 工具**：
+为了不把模型工具列表撑爆，哈基哨兵将对外暴露的 **2 个工具均设为 Lazy（`eager: false`）按需加载**：
 - `sentinel_open`：打开独立左侧栏 / 分屏控制台（支持指定 `tab: watermark | inbox | receipt | audit`）。
 - `sentinel_inspect`：在对话中按需只读巡检 `status` / `inbox` / `receipt` / `audit`。
 
@@ -87,7 +87,7 @@
 
 ## 五、常见问答（FAQ）
 
-- **Q1：把 `agy-ctx-guard` 升级到 `v1.0.0`（哈基哨兵）会修改我的 `config.json` 或影响已有插件吗？**  
+- **Q1：把 `agy-ctx-guard` 升级到 `v1.1.0`（哈基哨兵）会修改我的 `config.json` 或影响已有插件吗？**  
   不会。所有读取均遵循零侵入原则，配置文件仅保存在你自己的 `~/.agy-ctx-guard/config.json`，不改动 Antigravity 宿主 `config.json` 或任何其他插件文件。
 - **Q2：它会在后台一直跑着占内存吗？**  
   水位监控由纯事件驱动脚本（`PreInvocation` + `Stop`）在毫秒级内执行并退出；左侧栏控制台基于原生 MCP App 按需打开，**零常驻守护进程、零端口占用**。

@@ -4,7 +4,7 @@ import {
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
 
-const app = new App({ name: 'agy-ctx-guard', version: '1.0.0' }, {});
+const app = new App({ name: 'agy-ctx-guard', version: '1.1.0' }, {});
 
 const LEVEL_INFO = {
   green: { label: '绿灯安全', cls: 'ok' },
@@ -250,7 +250,7 @@ async function saveConfigForm() {
 
 function renderTopbar() {
   const snap = state.snapshot;
-  const ver = snap?.version || '1.0.0';
+  const ver = snap?.version || '1.1.0';
   const latest = snap?.latestStatus;
   const metaText = latest
     ? `${latest.model || 'unknown'} · ${formatTokens(latest.currentTokens)} (${Math.round((latest.comfortPct || 0) * 100)}%)`

@@ -19,9 +19,9 @@ const DEFAULT_APP_HTML_PATH = path.resolve(
 const PKG_VERSION = (() => {
   try {
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    return pkg.version || '1.0.0';
+    return pkg.version || '1.1.0';
   } catch {
-    return '1.0.0';
+    return '1.1.0';
   }
 })();
 
