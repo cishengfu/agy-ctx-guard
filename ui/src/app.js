@@ -294,7 +294,8 @@ function renderTabs() {
   const attentionCount = (stats.lockCount || 0) + (stats.approvalCount || 0) + (stats.questionCount || 0) + (stats.stalledCount || 0);
   const latestPct = snap?.latestStatus ? `${Math.round((snap.latestStatus.comfortPct || 0) * 100)}%` : '-';
   const latestLevel = snap?.latestStatus?.level || 'green';
-  const warnPlugins = snap?.audit?.totals?.customAgentWarnings?.length || 0;
+  const manifestErrorCount = (snap?.audit?.plugins || []).filter((p) => p.manifestError).length;
+  const auditIssues = (snap?.audit?.healthWarnings?.length || 0) + manifestErrorCount;
 
   const tabs = [
     {
@@ -318,8 +319,8 @@ function renderTabs() {
     {
       id: 'audit',
       label: '插件审计',
-      badge: warnPlugins > 0 ? `${warnPlugins} 风险` : String(snap?.audit?.totals?.pluginCount ?? '-'),
-      badgeCls: warnPlugins > 0 ? 'danger' : '',
+      badge: auditIssues > 0 ? `${auditIssues} 提示` : String(snap?.audit?.totals?.pluginCount ?? '-'),
+      badgeCls: manifestErrorCount > 0 ? 'danger' : auditIssues > 0 ? 'warn' : '',
     },
   ];
 
@@ -846,8 +847,9 @@ function renderAuditTab() {
     100,
     Math.round((Number(t.combinedBudgetPct ?? t.budgetPct) || 0) * 100)
   );
-  const warnings = t.customAgentWarnings || [];
   const healthWarnings = audit.healthWarnings || [];
+  const manifestErrors = (audit.plugins || []).filter((p) => p.manifestError);
+  const issueCount = healthWarnings.length + manifestErrors.length;
   const eagerTools = t.totalEagerMcpTools || 0;
   const lazyTools = t.totalLazyMcpTools || 0;
   const hookHandlers = t.totalHookHandlers || 0;
@@ -871,22 +873,24 @@ function renderAuditTab() {
           <span class="stat-hint">${t.totalMcpServers || 0} 服务 · ${t.totalHookPlugins || 0} Hook插件/${hookHandlers}挂载</span>
         </div>
         <div class="stat-tile">
-          <span class="stat-label">4 倍扣额风险</span>
-          <span class="stat-value t-num" style="color:${warnings.length > 0 ? 'var(--danger)' : 'var(--ok)'};">${warnings.length}</span>
-          <span class="stat-hint">${warnings.length > 0 ? '检出 agents/ 目录' : '全部 1 倍原价'}</span>
+          <span class="stat-label">瘦身与健康告警</span>
+          <span class="stat-value t-num" style="color:${issueCount > 0 ? (manifestErrors.length > 0 ? 'var(--danger)' : 'var(--warn)') : 'var(--ok)'};">${issueCount}</span>
+          <span class="stat-hint">${issueCount > 0 ? (manifestErrors.length > 0 ? '含清单异常或开销偏高' : '建议裁剪常驻开销') : '全部健康'}</span>
         </div>
       </div>
 
       ${
-        warnings.length > 0
-          ? `<div class="banner danger"><div><strong>检出 4 倍扣额风险（自定义 agents/）：</strong>${warnings.map((w) => esc(`${w.dirName} (${w.files.join(', ')})`)).join('；')}。建议迁入 AGENTS.md 或 skills。</div></div>`
-          : '<div class="banner ok"><span>4 倍扣额检查通过：未发现 <code>plugins/*/agents/</code> 自定义 Agent 定义。</span></div>'
+        manifestErrors.length > 0
+          ? `<div class="banner danger"><div><strong>检出清单异常插件：</strong>${manifestErrors.map((p) => esc(`${p.dirName} (${p.manifestError})`)).join('；')}。</div></div>`
+          : ''
       }
 
       ${
         healthWarnings.length > 0
           ? `<div class="banner warn"><div><strong>瘦身提醒：</strong>${healthWarnings.map(esc).join('；')}</div></div>`
-          : ''
+          : manifestErrors.length === 0
+            ? '<div class="banner ok"><span>插件常驻开销健康：常驻规则、MCP 工具与 Hook 开销均在舒适区间。</span></div>'
+            : ''
       }
 
       <section class="card">
@@ -903,7 +907,7 @@ function renderAuditTab() {
         <div class="list">
           ${(audit.plugins || [])
             .map((p) => {
-              const hasRisk = p.customAgents?.hasCustomAgents || p.manifestError;
+              const hasRisk = Boolean(p.manifestError);
               const alwaysTok = p.alwaysOnTokens ?? p.rules?.estimatedTokens ?? 0;
               const mt = p.mcpTools || {};
               const mcpDetail =
@@ -928,6 +932,7 @@ function renderAuditTab() {
                     <span>Hooks ${p.hooks.length} 类/${hookHandlersItem} 挂载</span>
                     <span>·</span>
                     <span>Skills ${p.skillsCount}</span>
+                    ${p.customAgents?.hasCustomAgents ? `<span>·</span><span>Agents ${p.customAgents.files.length}</span>` : ''}
                   </div>
                 </div>
               `;

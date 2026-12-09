@@ -10,7 +10,7 @@
   </p>
 </div>
 
-由 `agy-ctx-guard` 原地升级为独立左侧栏 MCP App **「哈基哨兵 · AGY Sentinel」**，在不修改官方二进制、`config.json` 或 `AGENTS.md`、零 `rules/` 与零 `agents/`（保持 1 倍原价）的前提下，统一提供实时上下文水位守护、只读 SQLite 多会话监控、客观退出码交付回执（`ReceiptV1`）及插件常驻开销审计。
+由 `agy-ctx-guard` 原地升级为独立左侧栏 MCP App **「哈基哨兵 · AGY Sentinel」**，在不修改官方二进制、`config.json` 或 `AGENTS.md`、零常驻 `rules/` 的前提下，统一提供实时上下文水位守护、只读 SQLite 多会话监控、客观退出码交付回执（`ReceiptV1`）及插件常驻开销审计。
 
 > 📖 延伸阅读：[详细原理、装与没装对照与大白话指南（docs/GUIDE.md）](./docs/GUIDE.md)
 
@@ -25,8 +25,8 @@
 3. **客观退出码交付回执（`ReceiptV1`）**：
    - 流式只读 `transcript_full.jsonl`（严格白名单投影，绝不触碰 `thinking`/`rawThinking`），拦截 `||`、无 `set -o pipefail` 的管道 `|`、后接命令的 `;` 与后台 `&` 掩码，并将测后编辑或磁盘 `mtimeMs` 晚于校验时间的交付标为 `unverified_after_edit`；
    - 可选附带 `--no-optional-locks` + `GIT_OPTIONAL_LOCKS=0` 的只读 Git 摘要，一键复制 Markdown 验收单。
-4. **插件常驻开销与 4 倍扣额风险审计**：
-   - 只读扫描 `~/.gemini/config/plugins/`，统计 `rules/*.md` 估算 Token、MCP 数量（绝不读取 env 凭据）、Hooks、Skills 与 `agents/`（4 倍扣额预警），支持面板浏览与 CLI `node scripts/audit.mjs --json`。
+4. **插件常驻开销与健康审计**：
+   - 只读扫描 `~/.gemini/config/plugins/`，盘点 `rules/*.md` 估算 Token、MCP 工具数与 Schema 估算（绝不读取 env 凭据）、Hooks、Skills 与 `agents/` 定义，支持面板浏览与 CLI `node scripts/audit.mjs --json`。
 
 ## MCP 工具暴露策略（极省上下文）
 

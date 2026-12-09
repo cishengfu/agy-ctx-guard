@@ -672,7 +672,7 @@ test('audit加固: installPlugin 拒绝无关目录/重叠/损坏hooks.json，�
   }
 });
 
-test('audit: 插件开销与 4 倍扣额审计（不泄露凭据、跳过符号链接、容错坏清单）', async () => {
+test('audit: 插件开销与健康审计（不泄露凭据、跳过符号链接、容错坏清单）', async () => {
   const root = makeTempDir('agy-ctx-audit-plugins-');
   try {
     const pluginsDir = path.join(root, 'plugins');
@@ -713,7 +713,7 @@ test('audit: 插件开销与 4 倍扣额审计（不泄露凭据、跳过符号�
     fs.writeFileSync(path.join(p1, 'rules', 'nested', 'extra.md'), 'abcd1234', 'utf8');
     fs.writeFileSync(path.join(p1, 'skills', 'demo-skill', 'SKILL.md'), '# Demo Skill', 'utf8');
 
-    // 2. 带 agents/ 自定义 Agent（4 倍扣额风险）+ 损坏 plugin.json 的插件
+    // 2. 带 agents/ 自定义 Agent + 损坏 plugin.json 的插件
     const p2 = path.join(pluginsDir, 'plugin-beta');
     fs.mkdirSync(path.join(p2, 'agents'), { recursive: true });
     fs.writeFileSync(path.join(p2, 'plugin.json'), '{"env":{"TOKEN":DEMO}}', 'utf8');
@@ -758,7 +758,8 @@ test('audit: 插件开销与 4 倍扣额审计（不泄露凭据、跳过符号�
     assert.equal(serialized.includes('DEMO'), false);
 
     const formatted = formatAuditReport(report);
-    assert.match(formatted, /4 倍扣额风险告警/);
+    assert.match(formatted, /自定义 Agent/);
+    assert.doesNotMatch(formatted, /4\s*倍扣额/);
     assert.match(formatted, /plugin-beta/);
     assert.equal(formatted.includes('SECRET_TOKEN_XYZ'), false);
     assert.equal(formatted.includes('DEMO'), false);

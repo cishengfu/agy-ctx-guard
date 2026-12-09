@@ -20,7 +20,7 @@
     "mcp-apps",
     "receipt"
   ],
-  "description": "哈基哨兵（AGY Sentinel）：零侵入的 Antigravity 独立左侧栏运行时哨戒控制台。集成黄金舒适区上下文水位预警、只读 SQLite（immutable=1）多会话与待决策收件箱观测、基于真实退出码的客观交付回执（ReceiptV1）以及插件常驻开销与 4 倍扣额审计。",
+  "description": "哈基哨兵（AGY Sentinel）：零侵入的 Antigravity 独立左侧栏运行时哨戒控制台。集成黄金舒适区上下文水位预警、只读 SQLite（immutable=1）多会话与待决策收件箱观测、基于真实退出码的客观交付回执（ReceiptV1）以及插件常驻开销与健康审计。",
   "suggestedPrompts": [
     "打开哈基哨兵面板，查看活跃会话、上下文水位与插件开销",
     "巡检本机活跃会话与待决策收件箱（审批、提问或停滞子代理）",

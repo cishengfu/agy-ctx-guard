@@ -208,7 +208,7 @@ const TOOLS = [
     name: 'sentinel_inspect',
     title: '哨兵只读巡检',
     description:
-      '只读巡检本机运行时控制面：查看当前上下文水位（status）、多会话与待决策收件箱（inbox）、客观退出码交付回执（receipt）或插件常驻开销与 4 倍扣额审计（audit）。',
+      '只读巡检本机运行时控制面：查看当前上下文水位（status）、多会话与待决策收件箱（inbox）、客观退出码交付回执（receipt）或插件常驻开销与健康审计（audit）。',
     inputSchema: {
       type: 'object',
       properties: {
