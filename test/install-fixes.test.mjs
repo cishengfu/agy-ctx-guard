@@ -99,7 +99,7 @@ test('普通包的重复升级保留第三方服务、用户环境变量和已�
   assert.equal(own.env.PROFILE, 'local');
   assert.equal(own.env.AGY_CTX_GUARD_HOME, dataDir);
   assert.deepEqual(own.tools, {
-    sentinel_open: { label: '保留', eager: true }, mine: { mode: 'custom' }, sentinel_inspect: { eager: true },
+    sentinel_open: { label: '保留', eager: false }, mine: { mode: 'custom' }, sentinel_inspect: { eager: false },
   });
   assert.equal(fs.readFileSync(path.join(targetDir, 'ui', 'sentinel.html'), 'utf8'), '<main>fixture</main>');
   installPlugin({ targetDir, dataDir });

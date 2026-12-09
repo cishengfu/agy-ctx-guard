@@ -1083,3 +1083,58 @@ test('hooks 子进程端到端: 坏配置红灯下按安装态切换交接文案
   }
   assert.equal(fs.readFileSync(manifestPath, 'utf8'), manifest);
 });
+
+test('audit: 统计 Skills 描述 Token、Eager 宿主包装税估算并忽略 hostConfig 中已禁用插件', () => {
+  const root = makeTempDir('agy-ctx-audit-skills-disabled-');
+  try {
+    const pluginsDir = path.join(root, 'plugins');
+    const hostConfigPath = path.join(root, 'config.json');
+
+    // 已启用的纯 Skill 插件
+    const pSkill = path.join(pluginsDir, 'skill-only');
+    fs.mkdirSync(path.join(pSkill, 'skills', 'demo-skill'), { recursive: true });
+    fs.writeFileSync(path.join(pSkill, 'plugin.json'), JSON.stringify({ name: 'skill-only', version: '1.0.0' }), 'utf8');
+    const descText = '用于在构建界面与调优性能时提供专业工艺指南的按需技能描述。';
+    fs.writeFileSync(
+      path.join(pSkill, 'skills', 'demo-skill', 'SKILL.md'),
+      `---\nname: demo-skill\ndescription: ${descText}\n---\n# 正文不计入常驻\n`,
+      'utf8'
+    );
+
+    // 已禁用的规则+MCP插件（不应计入总常驻开销）
+    const pOff = path.join(pluginsDir, 'disabled-plug');
+    fs.mkdirSync(path.join(pOff, 'rules'), { recursive: true });
+    fs.writeFileSync(path.join(pOff, 'plugin.json'), JSON.stringify({ name: 'disabled-plug', version: '1.0.0' }), 'utf8');
+    fs.writeFileSync(path.join(pOff, 'rules', 'AGENTS.md'), '这里有一大段规则文本'.repeat(40), 'utf8');
+    fs.writeFileSync(
+      path.join(pOff, 'mcp_config.json'),
+      JSON.stringify({ mcpServers: { off_srv: { command: 'node', tools: { t1: { eager: true } } } } }),
+      'utf8'
+    );
+
+    fs.writeFileSync(
+      hostConfigPath,
+      JSON.stringify({ plugins: { 'skill-only': { enabled: true }, 'disabled-plug': { enabled: false } } }),
+      'utf8'
+    );
+
+    const report = auditInstalledPlugins(pluginsDir, { mcpCacheDir: '', hostConfigPath });
+    assert.equal(report.totals.pluginCount, 2);
+    assert.equal(report.totals.enabledPluginCount, 1);
+    assert.equal(report.totals.disabledPluginCount, 1);
+    assert.equal(report.totals.totalRuleTokens, 0, '已禁用插件的规则不应计入总常驻');
+    assert.equal(report.totals.totalEagerMcpTools, 0, '已禁用插件的 Eager MCP 不应计入总常驻');
+    assert.equal(report.totals.totalSkillDescTokens, estimateTokens(descText));
+    assert.equal(report.totals.totalCombinedAlwaysOnTokens, estimateTokens(descText));
+    assert.equal(report.totals.estimatedRealAlwaysOnTokens, estimateTokens(descText));
+
+    const offItem = report.plugins.find((p) => p.dirName === 'disabled-plug');
+    assert.equal(offItem.disabled, true);
+    const formatted = formatAuditReport(report);
+    assert.match(formatted, /含 1 个已禁用/);
+    assert.match(formatted, /\[已禁用\]/);
+    assert.match(formatted, /描述约 \d+ tok/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

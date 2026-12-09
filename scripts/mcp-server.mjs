@@ -137,6 +137,7 @@ function buildSnapshot(dataDir, opts = {}) {
       name: p.name,
       displayName: p.displayName,
       version: p.version,
+      disabled: Boolean(p.disabled),
       manifestError: p.manifestError,
       rules: {
         files: p.rules.files,
@@ -155,8 +156,10 @@ function buildSnapshot(dataDir, opts = {}) {
       hooks: p.hooks,
       hookHandlers: p.hookHandlers,
       skillsCount: p.skills.length,
+      skillDescTokens: p.skillDetails?.estimatedTokens || 0,
       customAgents: p.customAgents,
       alwaysOnTokens: p.alwaysOnTokens,
+      eagerHostOverheadTokens: p.eagerHostOverheadTokens || 0,
     })),
   };
 

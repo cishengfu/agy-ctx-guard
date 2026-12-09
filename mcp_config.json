@@ -7,10 +7,10 @@
       ],
       "tools": {
         "sentinel_open": {
-          "eager": true
+          "eager": false
         },
         "sentinel_inspect": {
-          "eager": true
+          "eager": false
         }
       }
     }

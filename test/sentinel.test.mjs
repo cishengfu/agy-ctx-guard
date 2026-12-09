@@ -498,8 +498,8 @@ test('install: 合并 mcp_config.json 保留第三方服务并遵循默认目录
 
   const mcpCfg = JSON.parse(fs.readFileSync(path.join(targetDir, 'mcp_config.json'), 'utf8'));
   assert.deepEqual(mcpCfg.mcpServers.external, { command: 'node', args: ['other.mjs'] });
-  assert.equal(mcpCfg.mcpServers['agy-ctx-guard'].tools.sentinel_open.eager, true);
-  assert.equal(mcpCfg.mcpServers['agy-ctx-guard'].tools.sentinel_inspect.eager, true);
+  assert.equal(mcpCfg.mcpServers['agy-ctx-guard'].tools.sentinel_open.eager, false);
+  assert.equal(mcpCfg.mcpServers['agy-ctx-guard'].tools.sentinel_inspect.eager, false);
   assert.equal(mcpCfg.mcpServers['agy-ctx-guard'].env.AGY_CTX_GUARD_HOME, dataDir);
 
   // 默认数据目录安装绝不注入 AGY_CTX_GUARD_HOME

@@ -288,7 +288,7 @@ export function installPlugin(opts = {}) {
   const ownTools = copyMcpObject(ownMcp, 'tools', 'agy-ctx-guard.tools');
   for (const toolName of ['sentinel_open', 'sentinel_inspect']) {
     const existingTool = copyMcpObject(ownTools, toolName, `agy-ctx-guard.tools.${toolName}`);
-    ownTools[toolName] = { ...existingTool, eager: true };
+    ownTools[toolName] = { ...existingTool, eager: false };
   }
 
   const runtime = resolveNodeRuntime();
