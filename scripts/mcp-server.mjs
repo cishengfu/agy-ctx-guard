@@ -4,7 +4,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { auditInstalledPlugins, formatAuditReport } from '../lib/audit.mjs';
-import { DEFAULT_CONFIG, ensureDataDir, getDataDir, readConfig, readLatestStatus, saveConfig } from '../lib/config.mjs';
+import {
+  DEFAULT_CONFIG,
+  ensureDataDir,
+  getDataDir,
+  readConfig,
+  readLatestStatus,
+  readSessionStatuses,
+  saveConfig,
+} from '../lib/config.mjs';
 import { detectIntegrations, formatTokensShort } from '../lib/guard.mjs';
 import { generateReceiptV1 } from '../lib/receipt.mjs';
 import { redactSensitiveText, scanSentinelInbox } from '../lib/sqlite-observer.mjs';
@@ -17,13 +25,21 @@ const DEFAULT_APP_HTML_PATH = path.resolve(
 );
 
 const PKG_VERSION = (() => {
-  try {
-    const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    return pkg.version || '1.1.0';
-  } catch {
-    return '1.1.0';
+  for (const rel of ['../plugin.json', '../package.json']) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(new URL(rel, import.meta.url), 'utf8'));
+      if (typeof parsed?.version === 'string' && parsed.version.trim()) {
+        return parsed.version.trim();
+      }
+    } catch {
+      // 安装态不含 package.json，优先读取 plugin.json 并按序兜底
+    }
   }
+  return '1.1.0';
 })();
+
+const AUDIT_CACHE_TTL_MS = 60 * 1000;
+let auditCache = { key: '', at: 0, compact: null };
 
 const SERVER_INFO = {
   name: 'agy-ctx-guard',
@@ -88,9 +104,8 @@ function publicConfig(dataDir) {
   return result;
 }
 
-function publicStatus(dataDir) {
-  const raw = readLatestStatus(dataDir);
-  if (!raw) return null;
+function sanitizeStatus(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const result = {};
   for (const key of ['schemaVersion', 'currentTokens', 'inputTokens', 'cacheReadTokens', 'outputTokens',
     'cacheHitRate', 'effectiveBudget', 'physicalWindow', 'comfortPct', 'physicalPct']) {
@@ -101,6 +116,7 @@ function publicStatus(dataDir) {
   }
   if (['green', 'yellow', 'orange', 'red'].includes(raw.level)) result.level = raw.level;
   if (typeof raw.usedDefaultWindow === 'boolean') result.usedDefaultWindow = raw.usedDefaultWindow;
+  if (typeof raw.isSubagent === 'boolean') result.isSubagent = raw.isSubagent;
   if (raw.integrations && typeof raw.integrations === 'object') {
     result.integrations = {
       hasAgyMemory: raw.integrations.hasAgyMemory === true,
@@ -110,28 +126,35 @@ function publicStatus(dataDir) {
   return result;
 }
 
-function buildSnapshot(dataDir, opts = {}) {
-  ensureDataDir(dataDir);
-  const config = publicConfig(dataDir);
-  const latestStatus = publicStatus(dataDir);
-  const integrations = detectIntegrations(config);
-  const agyRoot = resolveAgyRoot();
-  const pluginsDir = resolvePluginsDir();
+function publicStatus(dataDir, opts = {}) {
+  return sanitizeStatus(readLatestStatus(dataDir, opts));
+}
 
-  const inboxReport = scanSentinelInbox({
-    agyRoot,
-    stalledMinutes: config.stalledMinutes || 5,
-    limit: 25,
-  });
+function publicSessionStatuses(dataDir, limit = 12) {
+  return readSessionStatuses(dataDir, { limit }).map(sanitizeStatus).filter(Boolean);
+}
 
-  const auditReport = auditInstalledPlugins(pluginsDir, {
-    budgetTokens: Number(opts.budgetTokens) || 20000,
-    mcpCacheDir: path.join(agyRoot, 'mcp'),
-  });
-
-  // 精简插件明细字段以保持快照体积轻量
-  const compactAudit = {
+function compactAuditReport(auditReport) {
+  return {
     ...auditReport,
+    globalMcp: auditReport.globalMcp
+      ? {
+          configPath: auditReport.globalMcp.configPath,
+          exists: Boolean(auditReport.globalMcp.exists),
+          error: auditReport.globalMcp.error || null,
+          servers: auditReport.globalMcp.servers || [],
+          disabledServers: auditReport.globalMcp.disabledServers || [],
+          mcpTools: {
+            total: auditReport.globalMcp.mcpTools?.total || 0,
+            eager: auditReport.globalMcp.mcpTools?.eager || 0,
+            lazy: auditReport.globalMcp.mcpTools?.lazy || 0,
+            eagerTokens: auditReport.globalMcp.mcpTools?.eagerTokens || 0,
+            lazyTokens: auditReport.globalMcp.mcpTools?.lazyTokens || 0,
+            cacheFound: Boolean(auditReport.globalMcp.mcpTools?.cacheFound),
+          },
+          eagerHostOverheadTokens: auditReport.globalMcp.eagerHostOverheadTokens || 0,
+        }
+      : null,
     plugins: auditReport.plugins.map((p) => ({
       dirName: p.dirName,
       name: p.name,
@@ -158,10 +181,73 @@ function buildSnapshot(dataDir, opts = {}) {
       skillsCount: p.skills.length,
       skillDescTokens: p.skillDetails?.estimatedTokens || 0,
       customAgents: p.customAgents,
+      sidecars: p.sidecars || { count: 0, names: [], registeredCount: 0 },
+      uiPanels: p.uiPanels || { count: 0, totalBytes: 0, maxBytes: 0, files: [], overNoticeCount: 0, overWarnCount: 0 },
       alwaysOnTokens: p.alwaysOnTokens,
       eagerHostOverheadTokens: p.eagerHostOverheadTokens || 0,
     })),
   };
+}
+
+function getCompactAudit(pluginsDir, agyRoot, { budgetTokens = 20000, forceRefresh = false } = {}) {
+  const safeBudget = Number(budgetTokens) || 20000;
+  const mcpCacheDir = path.join(agyRoot, 'mcp');
+  const cacheKey = `${pluginsDir}\0${mcpCacheDir}\0${safeBudget}`;
+  const now = Date.now();
+  if (!forceRefresh && auditCache.compact && auditCache.key === cacheKey && now - auditCache.at < AUDIT_CACHE_TTL_MS) {
+    return { compact: auditCache.compact, fromCache: true };
+  }
+  const auditReport = auditInstalledPlugins(pluginsDir, {
+    budgetTokens: safeBudget,
+    mcpCacheDir,
+  });
+  const compact = compactAuditReport(auditReport);
+  auditCache = { key: cacheKey, at: now, compact };
+  return { compact, fromCache: false };
+}
+
+function buildSnapshot(dataDir, opts = {}) {
+  ensureDataDir(dataDir);
+  const config = publicConfig(dataDir);
+  const targetCid = typeof opts.conversationId === 'string' && opts.conversationId.trim() ? opts.conversationId.trim() : '';
+  const latestStatus = publicStatus(dataDir, targetCid ? { conversationId: targetCid } : {});
+  const sessionStatuses = publicSessionStatuses(dataDir, 12);
+  const integrations = detectIntegrations(config);
+  const agyRoot = resolveAgyRoot();
+  const pluginsDir = resolvePluginsDir();
+
+  const tab = typeof opts.tab === 'string' ? opts.tab : '';
+  const includeInbox =
+    typeof opts.includeInbox === 'boolean'
+      ? opts.includeInbox
+      : tab
+        ? tab === 'inbox' || tab === 'receipt'
+        : true;
+  const includeAudit =
+    typeof opts.includeAudit === 'boolean'
+      ? opts.includeAudit
+      : tab
+        ? tab === 'audit'
+        : true;
+
+  const inboxReport = includeInbox
+    ? scanSentinelInbox({
+        agyRoot,
+        stalledMinutes: config.stalledMinutes || 5,
+        limit: 25,
+      })
+    : undefined;
+
+  let compactAudit;
+  let auditFromCache = false;
+  if (includeAudit) {
+    const res = getCompactAudit(pluginsDir, agyRoot, {
+      budgetTokens: opts.budgetTokens,
+      forceRefresh: Boolean(opts.forceAuditRefresh),
+    });
+    compactAudit = res.compact;
+    auditFromCache = res.fromCache;
+  }
 
   return {
     schemaVersion: 1,
@@ -171,8 +257,9 @@ function buildSnapshot(dataDir, opts = {}) {
     integrations,
     config,
     latestStatus,
-    inbox: inboxReport,
-    audit: compactAudit,
+    sessionStatuses,
+    ...(inboxReport !== undefined ? { inbox: inboxReport } : {}),
+    ...(compactAudit !== undefined ? { audit: compactAudit, auditFromCache } : {}),
     ...(opts.tab ? { initialTab: opts.tab } : {}),
     ...(opts.conversationId ? { initialConversationId: opts.conversationId } : {}),
   };
@@ -239,11 +326,16 @@ const TOOLS = [
   {
     name: 'sentinel_ui_snapshot',
     title: '哨兵面板快照',
-    description: '（仅面板调用）刷新哨戒收件箱、上下文水位、配置与插件审计全景快照。',
+    description: '（仅面板调用）按当前标签页按需刷新哨戒收件箱、上下文水位、配置与插件审计快照（支持 60 秒审计缓存）。',
     inputSchema: {
       type: 'object',
       properties: {
         budgetTokens: { type: 'number' },
+        tab: { type: 'string', enum: ['watermark', 'inbox', 'receipt', 'audit'] },
+        includeInbox: { type: 'boolean' },
+        includeAudit: { type: 'boolean' },
+        forceAuditRefresh: { type: 'boolean' },
+        conversationId: { type: 'string' },
       },
     },
     _meta: { ui: { visibility: ['app'] } },
@@ -329,6 +421,8 @@ function handleToolCall(name, args) {
     const snapshot = buildSnapshot(dataDir, {
       tab: typeof args.tab === 'string' ? args.tab : undefined,
       conversationId: typeof args.conversationId === 'string' ? args.conversationId : undefined,
+      includeInbox: true,
+      includeAudit: true,
     });
     const summary = `${formatStatusSummary(snapshot.latestStatus, snapshot.config)}｜${formatInboxSummary(snapshot.inbox)}`;
     return appResult(summary, snapshot);
@@ -340,13 +434,16 @@ function handleToolCall(name, args) {
     const config = publicConfig(dataDir);
 
     if (action === 'status') {
-      const latestStatus = publicStatus(dataDir);
+      const targetCid = typeof args.conversationId === 'string' && args.conversationId.trim() ? args.conversationId.trim() : '';
+      const latestStatus = publicStatus(dataDir, targetCid ? { conversationId: targetCid } : {});
+      const sessions = publicSessionStatuses(dataDir, 12);
       const integrations = detectIntegrations(config);
       return appResult(formatStatusSummary(latestStatus, config), {
         action: 'status',
         dataDir,
         config,
         latestStatus,
+        sessions,
         integrations,
       });
     }
@@ -384,10 +481,17 @@ function handleToolCall(name, args) {
     }
 
     if (action === 'audit') {
+      const budgetTokens = Number(args.budgetTokens) || 20000;
+      const mcpCacheDir = path.join(agyRoot, 'mcp');
       const report = auditInstalledPlugins(pluginsDir, {
-        budgetTokens: Number(args.budgetTokens) || 20000,
-        mcpCacheDir: path.join(agyRoot, 'mcp'),
+        budgetTokens,
+        mcpCacheDir,
       });
+      auditCache = {
+        key: `${pluginsDir}\0${mcpCacheDir}\0${budgetTokens}`,
+        at: Date.now(),
+        compact: compactAuditReport(report),
+      };
       return appResult(formatAuditReport(report), { action: 'audit', ...report });
     }
 
@@ -395,7 +499,14 @@ function handleToolCall(name, args) {
   }
 
   if (name === 'sentinel_ui_snapshot') {
-    const snapshot = buildSnapshot(dataDir, { budgetTokens: args.budgetTokens });
+    const snapshot = buildSnapshot(dataDir, {
+      budgetTokens: args.budgetTokens,
+      tab: typeof args.tab === 'string' ? args.tab : undefined,
+      includeInbox: typeof args.includeInbox === 'boolean' ? args.includeInbox : undefined,
+      includeAudit: typeof args.includeAudit === 'boolean' ? args.includeAudit : undefined,
+      forceAuditRefresh: args.forceAuditRefresh === true,
+      conversationId: typeof args.conversationId === 'string' ? args.conversationId : undefined,
+    });
     return appResult('ok', snapshot);
   }
 
@@ -413,7 +524,7 @@ function handleToolCall(name, args) {
   if (name === 'sentinel_ui_config_save') {
     if (!Object.hasOwn(args, 'patch')) throw new SentinelError('缺少必填配置补丁 patch。');
     saveConfig(dataDir, args.patch);
-    const snapshot = buildSnapshot(dataDir);
+    const snapshot = buildSnapshot(dataDir, { includeInbox: false, includeAudit: false });
     return appResult('配置已保存', snapshot);
   }
 

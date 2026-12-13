@@ -2,7 +2,7 @@ import {
   App,
   applyDocumentTheme,
   applyHostStyleVariables,
-} from '@modelcontextprotocol/ext-apps';
+} from './mcp-bridge.js';
 
 const app = new App({ name: 'agy-ctx-guard', version: '1.1.0' }, {});
 
@@ -54,6 +54,8 @@ const state = {
   configSaving: false,
   configError: '',
   selectedCid: '',
+  selectedWatermarkCid: '',
+  lastAuditAt: 0,
   receiptWorkspace: '',
   receiptLoading: false,
   receiptError: '',
@@ -129,22 +131,32 @@ function initConfigDraft(cfg) {
 
 function applySnapshot(data, fromOpen = false) {
   if (!data || typeof data !== 'object') return;
-  state.snapshot = data;
+  const prev = state.snapshot && typeof state.snapshot === 'object' ? state.snapshot : {};
+  const merged = {
+    ...prev,
+    ...data,
+    inbox: data.inbox !== undefined ? data.inbox : prev.inbox,
+    audit: data.audit !== undefined ? data.audit : prev.audit,
+  };
+  state.snapshot = merged;
+  if (data.audit !== undefined) {
+    state.lastAuditAt = Date.now();
+  }
   state.loading = false;
   state.error = '';
 
   if (fromOpen && typeof data.initialTab === 'string') {
     state.tab = data.initialTab;
   }
-  if (!state.configDirty && data.config) {
-    initConfigDraft(data.config);
+  if (!state.configDirty && merged.config) {
+    initConfigDraft(merged.config);
   }
 
-  const sessions = data.inbox?.activeSessions || [];
+  const sessions = merged.inbox?.activeSessions || [];
   if (fromOpen && data.initialConversationId) {
     state.selectedCid = data.initialConversationId;
   } else if (!state.selectedCid) {
-    state.selectedCid = sessions[0]?.conversationId || data.latestStatus?.conversationId || '';
+    state.selectedCid = sessions[0]?.conversationId || merged.latestStatus?.conversationId || '';
   }
 
   if (state.selectedCid && !state.receiptWorkspace) {
@@ -157,14 +169,23 @@ async function callServerTool(name, args = {}) {
   return app.callServerTool({ name, arguments: args });
 }
 
-async function refreshSnapshot(silent = false) {
+async function refreshSnapshot(silent = false, opts = {}) {
   if (state.refreshing) return;
   if (!silent) {
     state.refreshing = true;
     render();
   }
+  const activeTab = typeof opts.tab === 'string' ? opts.tab : state.tab;
+  const isManual = !silent;
+  const reqArgs = {
+    tab: activeTab,
+    includeInbox: typeof opts.includeInbox === 'boolean' ? opts.includeInbox : (isManual || activeTab === 'inbox'),
+    includeAudit: typeof opts.includeAudit === 'boolean' ? opts.includeAudit : (isManual || activeTab === 'audit'),
+    forceAuditRefresh: typeof opts.forceAuditRefresh === 'boolean' ? opts.forceAuditRefresh : isManual,
+    ...(state.selectedWatermarkCid ? { conversationId: state.selectedWatermarkCid } : {}),
+  };
   try {
-    const res = await callServerTool('sentinel_ui_snapshot', {});
+    const res = await callServerTool('sentinel_ui_snapshot', reqArgs);
     if (res?.isError) {
       state.error = res.content?.[0]?.text || '刷新快照失败';
     } else if (res?.structuredContent) {
@@ -493,7 +514,11 @@ function renderInboxTab() {
 
 function renderWatermarkTab() {
   const snap = state.snapshot;
-  const latest = snap?.latestStatus;
+  const sessionList = Array.isArray(snap?.sessionStatuses) ? snap.sessionStatuses : [];
+  const selectedMatch = state.selectedWatermarkCid
+    ? sessionList.find((s) => s.conversationId === state.selectedWatermarkCid)
+    : null;
+  const latest = selectedMatch || snap?.latestStatus || sessionList[0] || null;
   const d = state.configDraft;
   const integrations = snap?.integrations || {};
 
@@ -507,8 +532,30 @@ function renderWatermarkTab() {
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">当前上下文双标尺水位</h2>
-          <span class="pill ${lv.cls}">${esc(lv.label)}</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${latest?.isSubagent ? '<span class="pill">子代理</span>' : ''}
+            <span class="pill ${lv.cls}">${esc(lv.label)}</span>
+          </div>
         </div>
+
+        ${
+          sessionList.length > 1
+            ? `<div class="field" style="margin-bottom:8px;">
+                <label for="wm-session">按会话隔离查看（已追踪 ${sessionList.length} 个会话，防多子代理串台）</label>
+                <select id="wm-session" class="select" data-watermark-session>
+                  <option value="" ${!state.selectedWatermarkCid ? 'selected' : ''}>自动跟随最新活跃会话</option>
+                  ${sessionList
+                    .map(
+                      (s) => `
+                        <option value="${esc(s.conversationId || '')}" ${state.selectedWatermarkCid === s.conversationId ? 'selected' : ''}>
+                          ${esc((s.conversationId || 'unknown').slice(0, 8))}${s.isSubagent ? ' [子代理]' : ''} · ${esc(formatTokens(s.currentTokens))} (${Math.round((Number(s.comfortPct) || 0) * 100)}%) · ${esc(formatLocalTime(s.updatedAt))}
+                        </option>`
+                    )
+                    .join('')}
+                </select>
+              </div>`
+            : ''
+        }
 
         ${
           !latest
@@ -870,9 +917,9 @@ function renderAuditTab() {
           <span class="stat-hint">规则 ${esc(formatTokens(t.totalRuleTokens || 0))} + MCP ${esc(formatTokens(t.totalEagerMcpTokens || 0))} + Skills ${esc(formatTokens(skillDescTokens))}${hostTaxTokens > 0 ? ` + 宿主税 ${esc(formatTokens(hostTaxTokens))}` : ''} · 占预算 ${combinedPct}%</span>
         </div>
         <div class="stat-tile">
-          <span class="stat-label">MCP 工具 / Hook</span>
+          <span class="stat-label">MCP 工具 / Hook / Sidecar</span>
           <span class="stat-value t-num">${eagerTools} 常驻${lazyTools > 0 ? ` + ${lazyTools} 懒` : ''}</span>
-          <span class="stat-hint">${t.totalMcpServers || 0} 服务 · ${t.totalHookPlugins || 0} Hook插件/${hookHandlers}挂载</span>
+          <span class="stat-hint">${t.totalMcpServers || 0} 服务${t.globalMcpServers > 0 ? `(含全局${t.globalMcpServers})` : ''} · ${t.totalHookPlugins || 0} Hook/${hookHandlers}挂载${t.totalSidecars > 0 ? ` · ${t.totalSidecars} Sidecar` : ''}</span>
         </div>
         <div class="stat-tile">
           <span class="stat-label">瘦身与健康告警</span>
@@ -904,8 +951,23 @@ function renderAuditTab() {
           <div class="meter-fill ${combinedPct > 60 || rulePct > 15 ? 'orange' : ''}" style="width:${combinedPct}%"></div>
         </div>
         <div class="card-sub t-num">
-          构成：常驻规则 ${esc(formatTokens(t.totalRuleTokens || 0))}（${t.totalRuleFiles || 0} 份，占 ${rulePct}%）+ Eager MCP Schema ${esc(formatTokens(t.totalEagerMcpTokens || 0))}（${eagerTools} 工具${hostTaxTokens > 0 ? `，宿主包装约 +${esc(formatTokens(hostTaxTokens))}` : ''}）+ Skills 描述 ${esc(formatTokens(skillDescTokens))}${lazyTools > 0 ? `｜另有 ${lazyTools} 个懒加载工具（约 ${esc(formatTokens(t.totalLazyMcpTokens || 0))} tok，平时不占上下文）` : ''}
+          构成：常驻规则 ${esc(formatTokens(t.totalRuleTokens || 0))}（${t.totalRuleFiles || 0} 份，占 ${rulePct}%）+ Eager MCP Schema ${esc(formatTokens(t.totalEagerMcpTokens || 0))}（${eagerTools} 工具${hostTaxTokens > 0 ? `，宿主包装约 +${esc(formatTokens(hostTaxTokens))}` : ''}）+ Skills 描述 ${esc(formatTokens(skillDescTokens))}${lazyTools > 0 ? `｜另有 ${lazyTools} 个懒加载工具（约 ${esc(formatTokens(t.totalLazyMcpTokens || 0))} tok，平时不占上下文）` : ''}${t.totalUiPanels > 0 ? `｜HTML面板 ${t.totalUiPanels} 个（${(t.totalUiPanelBytes / 1024).toFixed(1)} KB）` : ''}
         </div>
+        ${
+          audit.globalMcp && (audit.globalMcp.servers?.length > 0 || audit.globalMcp.disabledServers?.length > 0)
+            ? `<div class="item-card" style="margin-bottom:8px;">
+                <div class="item-top">
+                  <span class="item-title">全局 MCP 配置（mcp_config.json）</span>
+                  <span class="pill t-num">${audit.globalMcp.servers.length} 服务 · ${audit.globalMcp.mcpTools?.eager || 0}常驻/${audit.globalMcp.mcpTools?.lazy || 0}懒</span>
+                </div>
+                <div class="item-meta t-num">
+                  <span>启用 [${esc(audit.globalMcp.servers.join(', ') || '无')}]</span>
+                  ${audit.globalMcp.mcpTools?.lazyTokens > 0 ? `<span>·</span><span>懒加载约 ${esc(formatTokens(audit.globalMcp.mcpTools.lazyTokens))} tok</span>` : ''}
+                  ${audit.globalMcp.disabledServers?.length > 0 ? `<span>·</span><span>已禁用 [${esc(audit.globalMcp.disabledServers.join(', '))}]</span>` : ''}
+                </div>
+              </div>`
+            : ''
+        }
         <div class="list">
           ${(audit.plugins || [])
             .map((p) => {
@@ -919,12 +981,18 @@ function renderAuditTab() {
                   ? `${p.mcpServers.length}[${esc(p.mcpServers.join(','))}]${mt.total > 0 ? `(${mt.eager}常驻${mt.lazy > 0 ? `/${mt.lazy}懒` : ''}${mt.eagerTokens > 0 ? `, ${mt.eagerTokens} tok` : ''})` : ''}`
                   : '0';
               const hookHandlersItem = p.hookHandlers ?? p.hooks.length;
+              const sc = p.sidecars || { count: 0, names: [] };
+              const uiP = p.uiPanels || { count: 0, files: [], overNoticeCount: 0, overWarnCount: 0 };
+              const uiBadgeCls = uiP.overWarnCount > 0 ? 'danger' : uiP.overNoticeCount > 0 ? 'warn' : 'ok';
+              const maxUiKb = uiP.files?.[0]?.kb;
               return `
                 <div class="item-card"${p.disabled ? ' style="opacity:0.62;"' : ''}>
                   <div class="item-top">
                     <span class="item-title">${esc(p.displayName ? `${p.dirName} · ${p.displayName}` : p.dirName)}</span>
-                    <div style="display:flex;gap:5px;align-items:center;">
+                    <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
                       ${p.disabled ? '<span class="pill">已禁用</span>' : ''}
+                      ${sc.count > 0 ? `<span class="pill sentinel">Sidecar ${sc.count}</span>` : ''}
+                      ${uiP.count > 0 ? `<span class="pill ${uiBadgeCls} t-num">UI ${maxUiKb}KB</span>` : ''}
                       ${p.version ? `<span class="pill t-num">v${esc(p.version)}</span>` : ''}
                       ${hasRisk ? '<span class="pill danger">风险</span>' : `<span class="pill t-num">${alwaysTok}${hostTaxItem > 0 ? `+${hostTaxItem}宿` : ''} tok</span>`}
                     </div>
@@ -937,6 +1005,8 @@ function renderAuditTab() {
                     <span>Hooks ${p.hooks.length} 类/${hookHandlersItem} 挂载</span>
                     <span>·</span>
                     <span>Skills ${p.skillsCount}${skillDescTok > 0 ? ` (${skillDescTok} tok)` : ''}</span>
+                    ${sc.count > 0 ? `<span>·</span><span>Sidecars [${esc(sc.names.join(','))}]</span>` : ''}
+                    ${uiP.count > 0 ? `<span>·</span><span>面板 ${esc(uiP.files.map((f) => `${f.relPath}(${f.kb}KB)`).join(', '))}</span>` : ''}
                     ${p.customAgents?.hasCustomAgents ? `<span>·</span><span>Agents ${p.customAgents.files.length}</span>` : ''}
                   </div>
                 </div>
@@ -982,8 +1052,15 @@ function render() {
 document.addEventListener('click', (e) => {
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
-    state.tab = tabBtn.getAttribute('data-tab') || 'watermark';
+    const nextTab = tabBtn.getAttribute('data-tab') || 'watermark';
+    state.tab = nextTab;
     render();
+    // 切换到审计或收件箱时若尚无数据或超过 60s 缓存期，按需拉取一次
+    if (nextTab === 'audit' && (!state.snapshot?.audit || Date.now() - state.lastAuditAt > 60000)) {
+      refreshSnapshot(true, { tab: 'audit', includeInbox: false, includeAudit: true, forceAuditRefresh: false });
+    } else if (nextTab === 'inbox' && !state.snapshot?.inbox) {
+      refreshSnapshot(true, { tab: 'inbox', includeInbox: true, includeAudit: false, forceAuditRefresh: false });
+    }
     return;
   }
 
@@ -1081,6 +1158,11 @@ document.addEventListener('change', (e) => {
     render();
     return;
   }
+  if (e.target.hasAttribute?.('data-watermark-session')) {
+    state.selectedWatermarkCid = e.target.value || '';
+    render();
+    return;
+  }
   if (e.target.hasAttribute?.('data-receipt-select')) {
     state.selectedCid = e.target.value;
     const opt = e.target.selectedOptions?.[0];
@@ -1132,8 +1214,18 @@ async function bootstrap() {
   }
 
   setInterval(() => {
-    if (document.visibilityState === 'visible' && !state.configDirty && !state.refreshing) {
-      refreshSnapshot(true);
+    if (
+      document.visibilityState === 'visible' &&
+      !state.configDirty &&
+      !state.refreshing &&
+      (state.tab === 'watermark' || state.tab === 'inbox')
+    ) {
+      refreshSnapshot(true, {
+        tab: state.tab,
+        includeInbox: state.tab === 'inbox',
+        includeAudit: false,
+        forceAuditRefresh: false,
+      });
     }
   }, 8000);
 }

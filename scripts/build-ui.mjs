@@ -8,7 +8,8 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const UI_DIR = path.join(REPO_ROOT, 'ui');
 const SRC_DIR = path.join(UI_DIR, 'src');
 const OUT_FILE = path.join(UI_DIR, 'sentinel.html');
-const MAX_BYTES = 1024 * 1024;
+// 零依赖轻量桥接后的单文件面板硬上限（100 KB），防外部重型依赖回流
+const MAX_BYTES = 100 * 1024;
 
 function assertNotSymlink(target) {
   const stat = fs.lstatSync(target, { throwIfNoEntry: false });
