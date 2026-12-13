@@ -35,7 +35,7 @@ const PKG_VERSION = (() => {
       // 安装态不含 package.json，优先读取 plugin.json 并按序兜底
     }
   }
-  return '1.1.0';
+  return '1.1.1';
 })();
 
 const AUDIT_CACHE_TTL_MS = 60 * 1000;

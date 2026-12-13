@@ -3,7 +3,7 @@
   <h1>哈基哨兵 · AGY Sentinel</h1>
   <p>零侵入、零运行时依赖的 <strong>Google Antigravity</strong> 独立左侧栏运行时哨戒控制台</p>
   <p>
-    <img src="https://img.shields.io/badge/version-v1.1.0-blue?style=flat-square" alt="version" />
+    <img src="https://img.shields.io/badge/version-v1.1.1-blue?style=flat-square" alt="version" />
     <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="license" />
     <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square" alt="node" />
     <img src="https://img.shields.io/badge/runtime--deps-zero-purple?style=flat-square" alt="zero-runtime-deps" />
