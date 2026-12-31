@@ -763,10 +763,10 @@ textarea {
   <body>
     <div id="app"></div>
     <script>
-(()=>{var K="2026-01-26";function P(e){if(!e||typeof document>"u")return;let t=document.documentElement;t&&(t.setAttribute("data-theme",e),t.style&&(t.style.colorScheme=e))}function R(e,t=document.documentElement){if(!(!e||typeof e!="object"||!t?.style))for(let[a,n]of Object.entries(e))n!==void 0&&t.style.setProperty(a,String(n))}var x=class{constructor(t={name:"mcp-app",version:"0.1.0"},a={},n={autoResize:!0}){this._appInfo=t,this._appCapabilities=a||{},this._options={autoResize:!0,...n||{}},this._target=null,this._source=null,this._nextId=1,this._pending=new Map,this._connected=!1,this._initialized=!1,this._hostCapabilities=void 0,this._hostInfo=void 0,this._hostContext=void 0,this._stopResize=null,this.ontoolinput=void 0,this.ontoolinputpartial=void 0,this.ontoolresult=void 0,this.ontoolcancelled=void 0,this.onhostcontextchanged=void 0,this.onteardown=void 0,this._onMessage=this._handleMessage.bind(this)}getHostCapabilities(){return this._hostCapabilities}getHostVersion(){return this._hostInfo}getHostContext(){return this._hostContext}_post(t){if(!this._target||typeof this._target.postMessage!="function")throw new Error("\u5BBF\u4E3B\u6D88\u606F\u901A\u9053\u672A\u5C31\u7EEA\u3002");this._target.postMessage(t,"*")}_replyResult(t,a){try{this._post({jsonrpc:"2.0",id:t,result:a})}catch{}}_replyError(t,a,n){try{this._post({jsonrpc:"2.0",id:t,error:{code:a,message:n}})}catch{}}_notify(t,a){let n=a===void 0?{jsonrpc:"2.0",method:t}:{jsonrpc:"2.0",method:t,params:a};this._post(n)}_request(t,a,n=3e4){return new Promise((l,o)=>{let r=this._nextId++,c=setTimeout(()=>{this._pending.delete(r),o(new Error(`\u5BBF\u4E3B\u54CD\u5E94\u8D85\u65F6\uFF1A${t}`))},n);this._pending.set(r,{resolve:l,reject:o,timer:c});try{this._post({jsonrpc:"2.0",id:r,method:t,params:a})}catch(u){clearTimeout(c),this._pending.delete(r),o(u)}})}_handleMessage(t){if(this._source&&t?.source&&t.source!==this._source)return;let a=t?.data;if(!(!a||typeof a!="object"||a.jsonrpc!=="2.0")){if(typeof a.method!="string"){if(a.id===void 0||a.id===null)return;let n=this._pending.get(a.id);if(!n)return;clearTimeout(n.timer),this._pending.delete(a.id),a.error?n.reject(new Error(a.error.message||"\u5BBF\u4E3B\u8BF7\u6C42\u5931\u8D25\u3002")):n.resolve(a.result);return}if(a.id===void 0||a.id===null){let n=a.params||{};switch(a.method){case"ui/notifications/tool-input":this.ontoolinput?.(n);break;case"ui/notifications/tool-input-partial":this.ontoolinputpartial?.(n);break;case"ui/notifications/tool-result":this.ontoolresult?.(n);break;case"ui/notifications/tool-cancelled":this.ontoolcancelled?.(n);break;case"ui/notifications/host-context-changed":this._hostContext={...this._hostContext||{},...n},this.onhostcontextchanged?.(n);break;default:break}return}if(a.method==="ping"){this._replyResult(a.id,{});return}if(a.method==="ui/resource-teardown"){Promise.resolve().then(()=>this.onteardown?this.onteardown(a.params||{}):{}).then(n=>this._replyResult(a.id,n&&typeof n=="object"?n:{}),n=>this._replyError(a.id,-32603,n?.message||"Teardown failed"));return}this._replyError(a.id,-32601,`Method not found: ${a.method}`)}}_setupAutoResize(){if(typeof ResizeObserver!="function"||typeof requestAnimationFrame!="function"||typeof document>"u")return null;let t=!1,a=0,n=0,l=()=>{t||(t=!0,requestAnimationFrame(()=>{t=!1;let r=document.documentElement;if(!r)return;let c=r.style.height;r.style.height="max-content";let u=Math.ceil(r.getBoundingClientRect().height);r.style.height=c;let v=Math.ceil(window.innerWidth);if(v!==a||u!==n){a=v,n=u;try{this._notify("ui/notifications/size-changed",{width:v,height:u})}catch{}}}))};l();let o=new ResizeObserver(l);return document.documentElement&&o.observe(document.documentElement),document.body&&o.observe(document.body),()=>o.disconnect()}async connect(t=typeof window<"u"?window.parent:null,a=t){if(this._connected)throw new Error("App already connected.");this._target=t,this._source=a,this._connected=!0,this._initialized=!1,window.addEventListener("message",this._onMessage);try{let n=await this._request("ui/initialize",{appCapabilities:this._appCapabilities,appInfo:this._appInfo,protocolVersion:K},15e3);if(!n||typeof n!="object")throw new Error("Invalid ui/initialize result.");this._hostCapabilities=n.hostCapabilities,this._hostInfo=n.hostInfo,this._hostContext=n.hostContext,this._notify("ui/notifications/initialized"),this._initialized=!0,this._options.autoResize&&(this._stopResize=this._setupAutoResize())}catch(n){throw this.close(),n}}async callServerTool(t){if(!t||typeof t!="object")throw new Error("callServerTool expects a params object.");return this._request("tools/call",t,3e4)}async sendMessage(t){return this._request("ui/message",t,15e3)}close(){this._stopResize&&(this._stopResize(),this._stopResize=null),this._connected&&typeof window<"u"&&window.removeEventListener("message",this._onMessage),this._connected=!1,this._initialized=!1;for(let[t,a]of this._pending)clearTimeout(a.timer),a.reject(new Error("\u8FDE\u63A5\u5DF2\u5173\u95ED\u3002")),this._pending.delete(t)}};var b=new x({name:"agy-ctx-guard",version:"1.1.1"},{}),j={green:{label:"\u7EFF\u706F\u5B89\u5168",cls:"ok"},yellow:{label:"\u9EC4\u706F\u8FC7\u534A",cls:"warn"},orange:{label:"\u6A59\u706F\u6536\u53E3",cls:"warn"},red:{label:"\u7EA2\u706F\u544A\u8B66",cls:"danger"}},U={lock:{label:"\u9501\u51B2\u7A81",cls:"danger"},approval:{label:"\u5F85\u5BA1\u6279",cls:"danger"},question:{label:"\u5F85\u56DE\u7B54",cls:"warn"},stalled:{label:"\u7591\u4F3C\u505C\u6EDE",cls:"warn"},running:{label:"\u8FD0\u884C\u4E2D",cls:"sentinel"}},G={verified:"ok",unverified_after_edit:"warn",unverified:"warn",failed:"danger",no_commands:""},$={radar:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l5-5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',refresh:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',eye:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',check:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>',copy:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'},s={tab:"watermark",loading:!0,refreshing:!1,privacyMask:!1,snapshot:null,error:"",configDraft:null,configDirty:!1,configSaving:!1,configError:"",selectedCid:"",selectedWatermarkCid:"",lastAuditAt:0,receiptWorkspace:"",receiptLoading:!1,receiptError:"",receipt:null,manualCopyMarkdown:"",toast:"",toastTimer:null};function i(e){return String(e??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;")}function f(e){let t=Math.max(0,Number(e)||0);return t>=1e6?`${(t/1e6).toFixed(2)}M`:t>=1e3?`${(t/1e3).toFixed(1)}K`:String(Math.round(t))}function N(e){let t=Math.max(0,Math.floor((Number(e)||0)/1e3));if(t<60)return`${t}s \u524D`;let a=Math.floor(t/60);if(a<60)return`${a}m \u524D`;let n=Math.floor(a/60);return n<24?`${n}h \u524D`:`${Math.floor(n/24)}d \u524D`}function M(e){if(!e)return"-";let t=new Date(e);if(Number.isNaN(t.getTime()))return String(e);let a=String(t.getHours()).padStart(2,"0"),n=String(t.getMinutes()).padStart(2,"0"),l=String(t.getSeconds()).padStart(2,"0");return`${a}:${n}:${l}`}function T(e){s.toast=e,s.toastTimer&&clearTimeout(s.toastTimer),s.toastTimer=setTimeout(()=>{s.toast="",p()},2400),p()}function B(e){e&&(s.configDraft={deliveryMode:e.deliveryMode==="hybrid"?"hybrid":"ai",comfortCap:Number(e.comfortCap)||4e5,stalledMinutes:Number(e.stalledMinutes)||5,redAiIntervalTurns:Number(e.redAiIntervalTurns)||2,yellowPct:Number(((Number(e.thresholds?.yellow)||.6)*100).toFixed(2)),orangePct:Number(((Number(e.thresholds?.orange)||.75)*100).toFixed(2)),redPct:Number(((Number(e.thresholds?.red)||.9)*100).toFixed(2)),enableAiNotice:e.enableAiNotice!==!1,enableUserBanner:e.enableUserBanner!==!1,enableCompactReliefBanner:e.enableCompactReliefBanner!==!1},s.configDirty=!1,s.configError="")}function _(e,t=!1){if(!e||typeof e!="object")return;let a=s.snapshot&&typeof s.snapshot=="object"?s.snapshot:{},n={...a,...e,inbox:e.inbox!==void 0?e.inbox:a.inbox,audit:e.audit!==void 0?e.audit:a.audit};s.snapshot=n,e.audit!==void 0&&(s.lastAuditAt=Date.now()),s.loading=!1,s.error="",t&&typeof e.initialTab=="string"&&(s.tab=e.initialTab),!s.configDirty&&n.config&&B(n.config);let l=n.inbox?.activeSessions||[];if(t&&e.initialConversationId?s.selectedCid=e.initialConversationId:s.selectedCid||(s.selectedCid=l[0]?.conversationId||n.latestStatus?.conversationId||""),s.selectedCid&&!s.receiptWorkspace){let o=l.find(r=>r.conversationId===s.selectedCid);o?.workspacePath&&(s.receiptWorkspace=o.workspacePath)}}async function A(e,t={}){return b.callServerTool({name:e,arguments:t})}async function y(e=!1,t={}){if(s.refreshing)return;e||(s.refreshing=!0,p());let a=typeof t.tab=="string"?t.tab:s.tab,n=!e,l={tab:a,includeInbox:typeof t.includeInbox=="boolean"?t.includeInbox:n||a==="inbox",includeAudit:typeof t.includeAudit=="boolean"?t.includeAudit:n||a==="audit",forceAuditRefresh:typeof t.forceAuditRefresh=="boolean"?t.forceAuditRefresh:n,...s.selectedWatermarkCid?{conversationId:s.selectedWatermarkCid}:{}};try{let o=await A("sentinel_ui_snapshot",l);o?.isError?s.error=o.content?.[0]?.text||"\u5237\u65B0\u5FEB\u7167\u5931\u8D25":o?.structuredContent&&_(o.structuredContent,!1)}catch(o){e||(s.error=o?.message||"\u65E0\u6CD5\u8FDE\u63A5\u54C8\u57FA\u54E8\u5175\u540E\u53F0\u670D\u52A1")}finally{s.refreshing=!1,s.loading=!1,p()}}async function C(){if(!s.selectedCid){s.receiptError="\u8BF7\u5148\u9009\u62E9\u6216\u586B\u5199\u4E00\u4E2A\u4F1A\u8BDD ID\u3002",p();return}s.receiptLoading=!0,s.receiptError="",p();try{let e=await A("sentinel_ui_receipt",{conversationId:s.selectedCid.trim(),workspacePath:s.receiptWorkspace.trim()||void 0});e?.isError?s.receiptError=e.content?.[0]?.text||"\u751F\u6210\u56DE\u6267\u5931\u8D25":s.receipt=e?.structuredContent||null}catch(e){s.receiptError=e?.message||"\u8BF7\u6C42\u4EA4\u4ED8\u56DE\u6267\u5931\u8D25"}finally{s.receiptLoading=!1,p()}}async function Q(){let e=s.configDraft;if(!e)return;s.configSaving=!0,s.configError="",p();let t={deliveryMode:e.deliveryMode,comfortCap:Number(e.comfortCap),stalledMinutes:Number(e.stalledMinutes),redAiIntervalTurns:Number(e.redAiIntervalTurns),thresholds:{yellow:Number(e.yellowPct)/100,orange:Number(e.orangePct)/100,red:Number(e.redPct)/100},enableAiNotice:!!e.enableAiNotice,enableUserBanner:!!e.enableUserBanner,enableCompactReliefBanner:!!e.enableCompactReliefBanner};try{let a=await A("sentinel_ui_config_save",{patch:t});if(a?.isError)s.configError=a.content?.[0]?.text||"\u4FDD\u5B58\u914D\u7F6E\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u53C2\u6570\u8303\u56F4\u3002";else{let n=s.configDraft!==e;s.configDirty=n,a?.structuredContent&&_(a.structuredContent,!1),T(n?"\u5DF2\u4FDD\u5B58\u4E0A\u4E00\u6B21\u63D0\u4EA4\uFF0C\u65B0\u4FEE\u6539\u4ECD\u5F85\u4FDD\u5B58":"\u914D\u7F6E\u5DF2\u539F\u5B50\u4FDD\u5B58")}}catch(a){s.configError=a?.message||"\u4FDD\u5B58\u914D\u7F6E\u8BF7\u6C42\u5931\u8D25"}finally{s.configSaving=!1,p()}}function X(){let e=s.snapshot,t=e?.version||"1.1.1",a=e?.latestStatus,n=a?`${a.model||"unknown"} \xB7 ${f(a.currentTokens)} (${Math.round((a.comfortPct||0)*100)}%)`:e?.dataDir?`\u914D\u7F6E\uFF1A${e.dataDir}`:"\u672C\u5730\u8FD0\u884C\u65F6\u63A7\u5236\u9762";return`
+(()=>{var Q="2026-01-26";function N(e){if(!e||typeof document>"u")return;let t=document.documentElement;t&&(t.setAttribute("data-theme",e),t.style&&(t.style.colorScheme=e))}function D(e,t=document.documentElement){if(!(!e||typeof e!="object"||!t?.style))for(let[a,n]of Object.entries(e))n!==void 0&&t.style.setProperty(a,String(n))}var C=class{constructor(t={name:"mcp-app",version:"0.1.0"},a={},n={autoResize:!0}){this._appInfo=t,this._appCapabilities=a||{},this._options={autoResize:!0,...n||{}},this._target=null,this._source=null,this._nextId=1,this._pending=new Map,this._connected=!1,this._initialized=!1,this._hostCapabilities=void 0,this._hostInfo=void 0,this._hostContext=void 0,this._stopResize=null,this.ontoolinput=void 0,this.ontoolinputpartial=void 0,this.ontoolresult=void 0,this.ontoolcancelled=void 0,this.onhostcontextchanged=void 0,this.onteardown=void 0,this._onMessage=this._handleMessage.bind(this)}getHostCapabilities(){return this._hostCapabilities}getHostVersion(){return this._hostInfo}getHostContext(){return this._hostContext}_post(t){if(!this._target||typeof this._target.postMessage!="function")throw new Error("\u5BBF\u4E3B\u6D88\u606F\u901A\u9053\u672A\u5C31\u7EEA\u3002");this._target.postMessage(t,"*")}_replyResult(t,a){try{this._post({jsonrpc:"2.0",id:t,result:a})}catch{}}_replyError(t,a,n){try{this._post({jsonrpc:"2.0",id:t,error:{code:a,message:n}})}catch{}}_notify(t,a){let n=a===void 0?{jsonrpc:"2.0",method:t}:{jsonrpc:"2.0",method:t,params:a};this._post(n)}_request(t,a,n=3e4){return new Promise((l,o)=>{let c=this._nextId++,r=setTimeout(()=>{this._pending.delete(c),o(new Error(`\u5BBF\u4E3B\u54CD\u5E94\u8D85\u65F6\uFF1A${t}`))},n);this._pending.set(c,{resolve:l,reject:o,timer:r});try{this._post({jsonrpc:"2.0",id:c,method:t,params:a})}catch(u){clearTimeout(r),this._pending.delete(c),o(u)}})}_handleMessage(t){if(this._source&&t?.source&&t.source!==this._source)return;let a=t?.data;if(!(!a||typeof a!="object"||a.jsonrpc!=="2.0")){if(typeof a.method!="string"){if(a.id===void 0||a.id===null)return;let n=this._pending.get(a.id);if(!n)return;clearTimeout(n.timer),this._pending.delete(a.id),a.error?n.reject(new Error(a.error.message||"\u5BBF\u4E3B\u8BF7\u6C42\u5931\u8D25\u3002")):n.resolve(a.result);return}if(a.id===void 0||a.id===null){let n=a.params||{};switch(a.method){case"ui/notifications/tool-input":this.ontoolinput?.(n);break;case"ui/notifications/tool-input-partial":this.ontoolinputpartial?.(n);break;case"ui/notifications/tool-result":this.ontoolresult?.(n);break;case"ui/notifications/tool-cancelled":this.ontoolcancelled?.(n);break;case"ui/notifications/host-context-changed":this._hostContext={...this._hostContext||{},...n},this.onhostcontextchanged?.(n);break;default:break}return}if(a.method==="ping"){this._replyResult(a.id,{});return}if(a.method==="ui/resource-teardown"){Promise.resolve().then(()=>this.onteardown?this.onteardown(a.params||{}):{}).then(n=>this._replyResult(a.id,n&&typeof n=="object"?n:{}),n=>this._replyError(a.id,-32603,n?.message||"Teardown failed"));return}this._replyError(a.id,-32601,`Method not found: ${a.method}`)}}_setupAutoResize(){if(typeof ResizeObserver!="function"||typeof requestAnimationFrame!="function"||typeof document>"u")return null;let t=!1,a=0,n=0,l=()=>{t||(t=!0,requestAnimationFrame(()=>{t=!1;let c=document.documentElement;if(!c)return;let r=c.style.height;c.style.height="max-content";let u=Math.ceil(c.getBoundingClientRect().height);c.style.height=r;let m=Math.ceil(window.innerWidth);if(m!==a||u!==n){a=m,n=u;try{this._notify("ui/notifications/size-changed",{width:m,height:u})}catch{}}}))};l();let o=new ResizeObserver(l);return document.documentElement&&o.observe(document.documentElement),document.body&&o.observe(document.body),()=>o.disconnect()}async connect(t=typeof window<"u"?window.parent:null,a=t){if(this._connected)throw new Error("App already connected.");this._target=t,this._source=a,this._connected=!0,this._initialized=!1,window.addEventListener("message",this._onMessage);try{let n=await this._request("ui/initialize",{appCapabilities:this._appCapabilities,appInfo:this._appInfo,protocolVersion:Q},15e3);if(!n||typeof n!="object")throw new Error("Invalid ui/initialize result.");this._hostCapabilities=n.hostCapabilities,this._hostInfo=n.hostInfo,this._hostContext=n.hostContext,this._notify("ui/notifications/initialized"),this._initialized=!0,this._options.autoResize&&(this._stopResize=this._setupAutoResize())}catch(n){throw this.close(),n}}async callServerTool(t){if(!t||typeof t!="object")throw new Error("callServerTool expects a params object.");return this._request("tools/call",t,3e4)}async sendMessage(t){return this._request("ui/message",t,15e3)}close(){this._stopResize&&(this._stopResize(),this._stopResize=null),this._connected&&typeof window<"u"&&window.removeEventListener("message",this._onMessage),this._connected=!1,this._initialized=!1;for(let[t,a]of this._pending)clearTimeout(a.timer),a.reject(new Error("\u8FDE\u63A5\u5DF2\u5173\u95ED\u3002")),this._pending.delete(t)}};var $=new C({name:"agy-ctx-guard",version:"1.1.1"},{}),B={green:{label:"\u7EFF\u706F\u5B89\u5168",cls:"ok"},yellow:{label:"\u9EC4\u706F\u8FC7\u534A",cls:"warn"},orange:{label:"\u6A59\u706F\u6536\u53E3",cls:"warn"},red:{label:"\u7EA2\u706F\u544A\u8B66",cls:"danger"}},X={lock:{label:"\u9501\u51B2\u7A81",cls:"danger"},approval:{label:"\u5F85\u5BA1\u6279",cls:"danger"},question:{label:"\u5F85\u56DE\u7B54",cls:"warn"},stalled:{label:"\u7591\u4F3C\u505C\u6EDE",cls:"warn"},running:{label:"\u8FD0\u884C\u4E2D",cls:"sentinel"}},Y={verified:"ok",unverified_after_edit:"warn",unverified:"warn",failed:"danger",no_commands:""},y={radar:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l5-5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',refresh:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',eye:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',check:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>',copy:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'},s={tab:"watermark",loading:!0,refreshing:!1,privacyMask:!1,snapshot:null,error:"",configDraft:null,configDirty:!1,configSaving:!1,configError:"",selectedCid:"",selectedWatermarkCid:"",lastAuditAt:0,receiptWorkspace:"",receiptLoading:!1,receiptError:"",receipt:null,manualCopyMarkdown:"",toast:"",toastTimer:null};function i(e){return String(e??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;")}function f(e){let t=Math.max(0,Number(e)||0);return t>=1e6?`${(t/1e6).toFixed(2)}M`:t>=1e3?`${(t/1e3).toFixed(1)}K`:String(Math.round(t))}function z(e){let t=Math.max(0,Math.floor((Number(e)||0)/1e3));if(t<60)return`${t}s \u524D`;let a=Math.floor(t/60);if(a<60)return`${a}m \u524D`;let n=Math.floor(a/60);return n<24?`${n}h \u524D`:`${Math.floor(n/24)}d \u524D`}function T(e){if(!e)return"-";let t=new Date(e);if(Number.isNaN(t.getTime()))return String(e);let a=String(t.getHours()).padStart(2,"0"),n=String(t.getMinutes()).padStart(2,"0"),l=String(t.getSeconds()).padStart(2,"0");return`${a}:${n}:${l}`}function _(e){s.toast=e,s.toastTimer&&clearTimeout(s.toastTimer),s.toastTimer=setTimeout(()=>{s.toast="",p()},2400),p()}function L(e){e&&(s.configDraft={deliveryMode:e.deliveryMode==="hybrid"?"hybrid":"ai",comfortCap:Number(e.comfortCap)||4e5,stalledMinutes:Number(e.stalledMinutes)||5,redAiIntervalTurns:Number(e.redAiIntervalTurns)||2,yellowPct:Number(((Number(e.thresholds?.yellow)||.6)*100).toFixed(2)),orangePct:Number(((Number(e.thresholds?.orange)||.75)*100).toFixed(2)),redPct:Number(((Number(e.thresholds?.red)||.9)*100).toFixed(2)),enableAiNotice:e.enableAiNotice!==!1,enableUserBanner:e.enableUserBanner!==!1,enableCompactReliefBanner:e.enableCompactReliefBanner!==!1},s.configDirty=!1,s.configError="")}var g=0;function S(){g++,s.receipt=null,s.manualCopyMarkdown="",s.receiptError="",s.receiptLoading=!1}function A(e,t){s.selectedCid=e,s.receiptWorkspace=t,S()}function E(e,t=!1){if(!e||typeof e!="object")return;let a=s.snapshot&&typeof s.snapshot=="object"?s.snapshot:{},n={...a,...e,inbox:e.inbox!==void 0?e.inbox:a.inbox,audit:e.audit!==void 0?e.audit:a.audit};s.snapshot=n,e.audit!==void 0&&(s.lastAuditAt=Date.now()),s.loading=!1,s.error="",t&&typeof e.initialTab=="string"&&(s.tab=e.initialTab),!s.configDirty&&n.config&&L(n.config);let l=n.inbox?.activeSessions||[],o=t&&e.initialConversationId||s.selectedCid||l[0]?.conversationId||n.latestStatus?.conversationId||"";if(o!==s.selectedCid||!a.inbox&&e.inbox&&!s.receiptWorkspace){let c=l.find(r=>r.conversationId===o);A(o,c?.workspacePath||"")}}async function I(e,t={}){return $.callServerTool({name:e,arguments:t})}async function k(e=!1,t={}){if(s.refreshing)return;e||(s.refreshing=!0,p());let a=typeof t.tab=="string"?t.tab:s.tab,n=!e,l={tab:a,includeInbox:typeof t.includeInbox=="boolean"?t.includeInbox:n||a==="inbox",includeAudit:typeof t.includeAudit=="boolean"?t.includeAudit:n||a==="audit",forceAuditRefresh:typeof t.forceAuditRefresh=="boolean"?t.forceAuditRefresh:n,...s.selectedWatermarkCid?{conversationId:s.selectedWatermarkCid}:{}};try{let o=await I("sentinel_ui_snapshot",l);o?.isError?s.error=o.content?.[0]?.text||"\u5237\u65B0\u5FEB\u7167\u5931\u8D25":o?.structuredContent&&E(o.structuredContent,!1)}catch(o){e||(s.error=o?.message||"\u65E0\u6CD5\u8FDE\u63A5\u54C8\u57FA\u54E8\u5175\u540E\u53F0\u670D\u52A1")}finally{s.refreshing=!1,s.loading=!1,p()}}async function M(){if(S(),!s.selectedCid){s.receiptError="\u8BF7\u5148\u9009\u62E9\u6216\u586B\u5199\u4E00\u4E2A\u4F1A\u8BDD ID\u3002",p();return}let e=g;s.receiptLoading=!0,p();try{let t=await I("sentinel_ui_receipt",{conversationId:s.selectedCid.trim(),workspacePath:s.receiptWorkspace.trim()||void 0});if(e!==g)return;t?.isError?s.receiptError=t.content?.[0]?.text||"\u751F\u6210\u56DE\u6267\u5931\u8D25":s.receipt=t?.structuredContent||null}catch(t){e===g&&(s.receiptError=t?.message||"\u8BF7\u6C42\u4EA4\u4ED8\u56DE\u6267\u5931\u8D25")}finally{e===g&&(s.receiptLoading=!1,p())}}async function J(){let e=s.configDraft;if(!e)return;s.configSaving=!0,s.configError="",p();let t={deliveryMode:e.deliveryMode,comfortCap:Number(e.comfortCap),stalledMinutes:Number(e.stalledMinutes),redAiIntervalTurns:Number(e.redAiIntervalTurns),thresholds:{yellow:Number(e.yellowPct)/100,orange:Number(e.orangePct)/100,red:Number(e.redPct)/100},enableAiNotice:!!e.enableAiNotice,enableUserBanner:!!e.enableUserBanner,enableCompactReliefBanner:!!e.enableCompactReliefBanner};try{let a=await I("sentinel_ui_config_save",{patch:t});if(a?.isError)s.configError=a.content?.[0]?.text||"\u4FDD\u5B58\u914D\u7F6E\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u53C2\u6570\u8303\u56F4\u3002";else{let n=s.configDraft!==e;s.configDirty=n,a?.structuredContent&&E(a.structuredContent,!1),_(n?"\u5DF2\u4FDD\u5B58\u4E0A\u4E00\u6B21\u63D0\u4EA4\uFF0C\u65B0\u4FEE\u6539\u4ECD\u5F85\u4FDD\u5B58":"\u914D\u7F6E\u5DF2\u539F\u5B50\u4FDD\u5B58")}}catch(a){s.configError=a?.message||"\u4FDD\u5B58\u914D\u7F6E\u8BF7\u6C42\u5931\u8D25"}finally{s.configSaving=!1,p()}}function Z(){let e=s.snapshot,t=e?.version||"1.1.1",a=e?.latestStatus,n=a?`${a.model||"unknown"} \xB7 ${f(a.currentTokens)} (${Math.round((a.comfortPct||0)*100)}%)`:e?.dataDir?`\u914D\u7F6E\uFF1A${e.dataDir}`:"\u672C\u5730\u8FD0\u884C\u65F6\u63A7\u5236\u9762";return`
     <header class="header">
       <div class="brand-wrap">
-        <div class="brand-icon">${$.radar}</div>
+        <div class="brand-icon">${y.radar}</div>
         <div class="brand">
           <div class="brand-title-row">
             <h1 class="brand-title">\u54C8\u57FA\u54E8\u5175 \xB7 AGY Sentinel</h1>
@@ -781,18 +781,18 @@ textarea {
       </div>
       <div class="header-actions">
         <button class="btn btn-sm ${s.privacyMask?"btn-active":""}" data-action="toggle-mask" title="\u5F55\u5C4F\u65F6\u6A21\u7CCA\u8DEF\u5F84\u4E0E\u547D\u4EE4\u7EC6\u8282">
-          ${$.eye}
+          ${y.eye}
           <span>${s.privacyMask?"\u9690\u79C1\u5DF2\u906E\u7F69":"\u9690\u79C1\u906E\u7F69"}</span>
         </button>
         <button class="btn btn-sm" data-action="refresh" ${s.refreshing?"disabled":""}>
-          ${$.refresh}
+          ${y.refresh}
           <span>${s.refreshing?"\u5DE1\u68C0\u4E2D":"\u5237\u65B0"}</span>
         </button>
       </div>
     </header>
-  `}function Y(){let e=s.snapshot,t=e?.inbox?.stats||{},a=(t.lockCount||0)+(t.approvalCount||0)+(t.questionCount||0)+(t.stalledCount||0),n=e?.latestStatus?`${Math.round((e.latestStatus.comfortPct||0)*100)}%`:"-",l=e?.latestStatus?.level||"green",o=(e?.audit?.plugins||[]).filter(u=>u.manifestError).length,r=(e?.audit?.healthWarnings?.length||0)+o;return`
+  `}function ee(){let e=s.snapshot,t=e?.inbox?.stats||{},a=(t.lockCount||0)+(t.approvalCount||0)+(t.questionCount||0)+(t.stalledCount||0),n=e?.latestStatus?`${Math.round((e.latestStatus.comfortPct||0)*100)}%`:"-",l=e?.latestStatus?.level||"green",o=(e?.audit?.plugins||[]).filter(u=>u.manifestError).length,c=(e?.audit?.healthWarnings?.length||0)+o;return`
     <nav class="tabs" role="tablist" aria-label="\u54C8\u57FA\u54E8\u5175\u529F\u80FD\u89C6\u56FE">
-      ${[{id:"watermark",label:"\u6C34\u4F4D\u4E0E\u914D\u7F6E",badge:n,badgeCls:l==="red"?"danger":l==="yellow"||l==="orange"?"warn":""},{id:"inbox",label:"\u54E8\u6212\u6536\u4EF6\u7BB1",badge:a>0?String(a):String(t.runningCount||0),badgeCls:a>0?"danger":""},{id:"receipt",label:"\u4EA4\u4ED8\u56DE\u6267",badge:s.receipt?s.receipt.verdict:"V1",badgeCls:s.receipt?.verdict==="failed"?"danger":s.receipt?.verdict?.startsWith("unverified")?"warn":""},{id:"audit",label:"\u63D2\u4EF6\u5BA1\u8BA1",badge:r>0?`${r} \u63D0\u793A`:String(e?.audit?.totals?.pluginCount??"-"),badgeCls:o>0?"danger":r>0?"warn":""}].map(u=>`
+      ${[{id:"watermark",label:"\u6C34\u4F4D\u4E0E\u914D\u7F6E",badge:n,badgeCls:l==="red"?"danger":l==="yellow"||l==="orange"?"warn":""},{id:"inbox",label:"\u54E8\u6212\u6536\u4EF6\u7BB1",badge:a>0?String(a):String(t.runningCount||0),badgeCls:a>0?"danger":""},{id:"receipt",label:"\u4EA4\u4ED8\u56DE\u6267",badge:s.receipt?s.receipt.verdict:"V1",badgeCls:s.receipt?.verdict==="failed"?"danger":s.receipt?.verdict?.startsWith("unverified")?"warn":""},{id:"audit",label:"\u63D2\u4EF6\u5BA1\u8BA1",badge:c>0?`${c} \u63D0\u793A`:String(e?.audit?.totals?.pluginCount??"-"),badgeCls:o>0?"danger":c>0?"warn":""}].map(u=>`
           <button
             class="tab-btn ${s.tab===u.id?"active":""}"
             role="tab"
@@ -803,7 +803,7 @@ textarea {
             <span class="tab-badge ${u.badgeCls}">${i(u.badge)}</span>
           </button>`).join("")}
     </nav>
-  `}function J(){let e=s.snapshot,t=e?.inbox,a=t?.stats||{},n=t?.inbox||[],l=t?.activeSessions||[];return`
+  `}function te(){let e=s.snapshot,t=e?.inbox,a=t?.stats||{},n=t?.inbox||[],l=t?.activeSessions||[];return`
     <div class="panel-enter">
       ${t?.sqliteAvailable?"":'<div class="banner warn"><span>\u5F53\u524D Node \u8FD0\u884C\u65F6\u4E0D\u652F\u6301 <code>node:sqlite</code>\uFF0C\u53EA\u8BFB\u591A\u4F1A\u8BDD\u76D1\u63A7\u5DF2\u81EA\u52A8\u964D\u7EA7\uFF0C\u6C34\u4F4D\u4E0E\u56DE\u6267\u4ECD\u53EF\u6B63\u5E38\u4F7F\u7528\u3002</span></div>'}
       ${t?.safeMode?.active?`<div class="banner danger"><span><strong>\u5408\u7EA6\u6F02\u79FB\u5B89\u5168\u6A21\u5F0F\u5DF2\u6FC0\u6D3B</strong>\uFF1A${i(t.safeMode.reason)}\uFF08\u8FDE\u7EED\u5F02\u5E38\u5DF2\u81EA\u52A8\u964D\u7EA7\u4E3A\u53EA\u8BFB\u4FDD\u62A4\uFF09\u3002</span></div>`:""}
@@ -835,22 +835,22 @@ textarea {
         <section class="card">
           <div class="card-header">
             <h2 class="card-title">\u5F85\u51B3\u7B56\u4E0E\u5B9E\u65F6\u54E8\u6212\u961F\u5217</h2>
-            <span class="card-sub t-num">\u66F4\u65B0\u65F6\u95F4 ${i(M(t?.scannedAt))}</span>
+            <span class="card-sub t-num">\u66F4\u65B0\u65F6\u95F4 ${i(T(t?.scannedAt))}</span>
           </div>
           ${n.length===0?'<div class="empty-box">\u5F53\u524D\u65E0\u5F85\u5BA1\u6279\u3001\u5361\u6B7B\u6216\u8FD0\u884C\u4E2D\u544A\u8B66\uFF0C\u6240\u6709\u4F1A\u8BDD\u8282\u594F\u6E05\u723D\u3002</div>':`<div class="list">
-                  ${n.map(o=>{let r=U[o.category]||{label:o.category,cls:""};return`
+                  ${n.map(o=>{let c=X[o.category]||{label:o.category,cls:""};return`
                         <article class="item-card">
                           <div class="item-top">
                             <span class="item-title maskable" title="${i(o.title)}">${i(o.title)}</span>
                             <div style="display:flex;gap:5px;align-items:center;">
                               ${o.isSubagent?'<span class="pill accent">\u5B50\u4EE3\u7406 +2</span>':""}
-                              <span class="pill ${r.cls}">${i(r.label)}</span>
+                              <span class="pill ${c.cls}">${i(c.label)}</span>
                             </div>
                           </div>
                           <div class="item-meta t-num">
                             <span class="maskable">${i(o.workspace)}</span>
                             <span>\xB7</span>
-                            <span>${i(N(o.ageMs))}</span>
+                            <span>${i(z(o.ageMs))}</span>
                             ${o.stepKind?`<span>\xB7 ${i(o.stepKind)}</span>`:""}
                           </div>
                           <div style="font-size:12px;color:var(--fg-2);">${i(o.summary)}</div>
@@ -874,7 +874,7 @@ textarea {
             <span class="card-sub t-num">\u6700\u8FD1 ${l.length} \u6761</span>
           </div>
           ${l.length===0?'<div class="empty-box">\u672A\u53D1\u73B0\u672C\u5730 Antigravity \u4F1A\u8BDD\u6458\u8981\u8BB0\u5F55\u3002</div>':`<div class="list">
-                  ${l.slice(0,10).map(o=>{let r=o.openMode==="immutable"?"immutable=1":o.openMode==="wal-readonly"?"WAL\u53EA\u8BFB":"\u6458\u8981";return`
+                  ${l.slice(0,10).map(o=>{let c=o.openMode==="immutable"?"immutable=1":o.openMode==="wal-readonly"?"WAL\u53EA\u8BFB":"\u6458\u8981";return`
                         <div class="item-card">
                           <div class="item-top">
                             <span class="item-title maskable" title="${i(o.title)}">${i(o.title)}</span>
@@ -885,9 +885,9 @@ textarea {
                             <span>\xB7</span>
                             <span>${o.stepCount} \u6B65</span>
                             <span>\xB7</span>
-                            <span>${i(N(o.ageMs))}</span>
+                            <span>${i(z(o.ageMs))}</span>
                             <span>\xB7</span>
-                            <span>${i(r)}</span>
+                            <span>${i(c)}</span>
                           </div>
                           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                             <span class="card-sub maskable" style="font-family:var(--mono);">${i(o.conversationId.slice(0,13))}\u2026</span>
@@ -904,14 +904,14 @@ textarea {
         </section>
       </div>
     </div>
-  `}function Z(){let e=s.snapshot,t=Array.isArray(e?.sessionStatuses)?e.sessionStatuses:[],n=(s.selectedWatermarkCid?t.find(m=>m.conversationId===s.selectedWatermarkCid):null)||e?.latestStatus||t[0]||null,l=s.configDraft,o=e?.integrations||{},r=n?Math.min(100,Math.round((Number(n.comfortPct)||0)*100)):0,c=n?Math.min(100,Math.round((Number(n.physicalPct)||0)*100)):0,u=n?Math.round((Number(n.cacheHitRate)||0)*100):0,v=j[n?.level||"green"]||j.green;return`
+  `}function se(){let e=s.snapshot,t=Array.isArray(e?.sessionStatuses)?e.sessionStatuses:[],n=(s.selectedWatermarkCid?t.find(v=>v.conversationId===s.selectedWatermarkCid):null)||e?.latestStatus||t[0]||null,l=s.configDraft,o=e?.integrations||{},c=n?Math.min(100,Math.round((Number(n.comfortPct)||0)*100)):0,r=n?Math.min(100,Math.round((Number(n.physicalPct)||0)*100)):0,u=n?Math.round((Number(n.cacheHitRate)||0)*100):0,m=B[n?.level||"green"]||B.green;return`
     <div class="panel-enter grid-2">
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">\u5F53\u524D\u4E0A\u4E0B\u6587\u53CC\u6807\u5C3A\u6C34\u4F4D</h2>
           <div style="display:flex;gap:6px;align-items:center;">
             ${n?.isSubagent?'<span class="pill">\u5B50\u4EE3\u7406</span>':""}
-            <span class="pill ${v.cls}">${i(v.label)}</span>
+            <span class="pill ${m.cls}">${i(m.label)}</span>
           </div>
         </div>
 
@@ -919,9 +919,9 @@ textarea {
                 <label for="wm-session">\u6309\u4F1A\u8BDD\u9694\u79BB\u67E5\u770B\uFF08\u5DF2\u8FFD\u8E2A ${t.length} \u4E2A\u4F1A\u8BDD\uFF0C\u9632\u591A\u5B50\u4EE3\u7406\u4E32\u53F0\uFF09</label>
                 <select id="wm-session" class="select" data-watermark-session>
                   <option value="" ${s.selectedWatermarkCid?"":"selected"}>\u81EA\u52A8\u8DDF\u968F\u6700\u65B0\u6D3B\u8DC3\u4F1A\u8BDD</option>
-                  ${t.map(m=>`
-                        <option value="${i(m.conversationId||"")}" ${s.selectedWatermarkCid===m.conversationId?"selected":""}>
-                          ${i((m.conversationId||"unknown").slice(0,8))}${m.isSubagent?" [\u5B50\u4EE3\u7406]":""} \xB7 ${i(f(m.currentTokens))} (${Math.round((Number(m.comfortPct)||0)*100)}%) \xB7 ${i(M(m.updatedAt))}
+                  ${t.map(v=>`
+                        <option value="${i(v.conversationId||"")}" ${s.selectedWatermarkCid===v.conversationId?"selected":""}>
+                          ${i((v.conversationId||"unknown").slice(0,8))}${v.isSubagent?" [\u5B50\u4EE3\u7406]":""} \xB7 ${i(f(v.currentTokens))} (${Math.round((Number(v.comfortPct)||0)*100)}%) \xB7 ${i(T(v.updatedAt))}
                         </option>`).join("")}
                 </select>
               </div>`:""}
@@ -930,16 +930,16 @@ textarea {
               <div class="meter-wrap">
                 <div class="meter-label-row">
                   <span>\u9EC4\u91D1\u8212\u9002\u533A\uFF08\u6709\u6548\u9884\u7B97 ${i(f(n.effectiveBudget))}\uFF09</span>
-                  <strong class="t-num">${i(f(n.currentTokens))} \xB7 ${r}%</strong>
+                  <strong class="t-num">${i(f(n.currentTokens))} \xB7 ${c}%</strong>
                 </div>
-                <div class="meter-track"><div class="meter-fill ${i(n.level)}" style="width:${r}%"></div></div>
+                <div class="meter-track"><div class="meter-fill ${i(n.level)}" style="width:${c}%"></div></div>
               </div>
               <div class="meter-wrap">
                 <div class="meter-label-row">
                   <span>\u6A21\u578B\u7269\u7406\u7A97\u53E3\uFF08${i(f(n.physicalWindow))}${n.usedDefaultWindow?" \xB7 \u9ED8\u8BA4\u515C\u5E95":""}\uFF09</span>
-                  <span class="t-num">${c}%</span>
+                  <span class="t-num">${r}%</span>
                 </div>
-                <div class="meter-track"><div class="meter-fill" style="width:${c}%"></div></div>
+                <div class="meter-track"><div class="meter-fill" style="width:${r}%"></div></div>
               </div>
               <div class="stats-row" style="grid-template-columns:repeat(3,minmax(0,1fr));">
                 <div class="stat-tile">
@@ -955,7 +955,7 @@ textarea {
                 <div class="stat-tile">
                   <span class="stat-label">\u6D3B\u8DC3\u6A21\u578B</span>
                   <span class="stat-value" style="font-size:13px;word-break:break-all;">${i(n.model||"unknown")}</span>
-                  <span class="stat-hint">${n.usedDefaultWindow?"\u672A\u547D\u4E2D modelWindows\uFF0C\u53EF\u5728 config.json \u65B0\u589E\u524D\u7F00":i(M(n.updatedAt))}</span>
+                  <span class="stat-hint">${n.usedDefaultWindow?"\u672A\u547D\u4E2D modelWindows\uFF0C\u53EF\u5728 config.json \u65B0\u589E\u524D\u7F00":i(T(n.updatedAt))}</span>
                 </div>
               </div>
             `:'<div class="empty-box">\u5C1A\u65E0\u6D3B\u8DC3\u4F1A\u8BDD\u9065\u6D4B\u5FEB\u7167\uFF08<code>latest-status.json</code>\uFF09\u3002\u5B8C\u6210\u4E00\u8F6E\u5BF9\u8BDD\u6216\u5DE5\u5177\u8C03\u7528\u540E\u5C06\u81EA\u52A8\u66F4\u65B0\u3002</div>'}
@@ -1023,14 +1023,14 @@ textarea {
               <div style="display:flex;justify-content:flex-end;gap:8px;">
                 <button class="btn" data-action="reset-cfg" ${!s.configDirty||s.configSaving?"disabled":""}>\u8FD8\u539F</button>
                 <button class="btn btn-primary" data-action="save-cfg" ${s.configSaving?"disabled":""}>
-                  ${$.check}
+                  ${y.check}
                   <span>${s.configSaving?"\u4FDD\u5B58\u4E2D\u2026":"\u4FDD\u5B58\u914D\u7F6E"}</span>
                 </button>
               </div>
             `:'<div class="empty-box">\u914D\u7F6E\u52A0\u8F7D\u4E2D\u2026</div>'}
       </section>
     </div>
-  `}function D(e){return`
+  `}function W(e){return`
     <div class="item-card">
       <div class="item-top">
         <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
@@ -1044,7 +1044,7 @@ textarea {
       <div class="code-preview maskable">${i(e.commandRedacted||"(\u65E0\u547D\u4EE4\u6587\u672C)")}</div>
       ${e.maskReasons?.length?`<div style="font-size:11px;color:var(--warn);">${i(e.maskReasons.join("\uFF1B"))}</div>`:""}
     </div>
-  `}function ee(){let t=s.snapshot?.inbox?.activeSessions||[],a=s.receipt,n=a&&G[a.verdict]||"",l=a?.commands||[],o=[...l].filter(c=>!c.isReadOnlyExplore).reverse().slice(0,12),r=[...l].filter(c=>c.isReadOnlyExplore).reverse().slice(0,15);return`
+  `}function ae(){let t=s.snapshot?.inbox?.activeSessions||[],a=s.receipt,n=a&&Y[a.verdict]||"",l=a?.commands||[],o=[...l].filter(r=>!r.isReadOnlyExplore).reverse().slice(0,12),c=[...l].filter(r=>r.isReadOnlyExplore).reverse().slice(0,15);return`
     <div class="panel-enter">
       <section class="card">
         <div class="card-header">
@@ -1057,9 +1057,9 @@ textarea {
             <label for="rcp-cid">\u76EE\u6807\u4F1A\u8BDD\uFF08\u652F\u6301\u76F4\u63A5\u9009\u8FD1\u671F\u4F1A\u8BDD\u6216\u7C98\u8D34 UUID\uFF09</label>
             <select id="rcp-cid" class="select" data-receipt-select>
               <option value="">-- \u8BF7\u9009\u62E9\u4F1A\u8BDD --</option>
-              ${t.map(c=>`
-                  <option value="${i(c.conversationId)}" data-ws="${i(c.workspacePath||"")}" ${s.selectedCid===c.conversationId?"selected":""}>
-                    ${i(c.title)} (${i(c.conversationId.slice(0,8))})
+              ${t.map(r=>`
+                  <option value="${i(r.conversationId)}" data-ws="${i(r.workspacePath||"")}" ${s.selectedCid===r.conversationId?"selected":""}>
+                    ${i(r.title)} (${i(r.conversationId.slice(0,8))})
                   </option>`).join("")}
             </select>
           </div>
@@ -1072,7 +1072,7 @@ textarea {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <span class="card-sub maskable" style="font-family:var(--mono);">\u5F53\u524D\u4F1A\u8BDD ID\uFF1A${i(s.selectedCid||"\u672A\u9009\u62E9")}</span>
           <div style="display:flex;gap:6px;">
-            ${a?.markdown?`<button class="btn" data-action="copy-receipt">${$.copy}<span>\u590D\u5236 Markdown</span></button>`:""}
+            ${a?.markdown?`<button class="btn" data-action="copy-receipt">${y.copy}<span>\u590D\u5236 Markdown</span></button>`:""}
             <button class="btn btn-primary" data-action="gen-receipt" ${s.receiptLoading?"disabled":""}>
               <span>${s.receiptLoading?"\u6838\u9A8C\u4E2D\u2026":"\u751F\u6210\u56DE\u6267"}</span>
             </button>
@@ -1109,14 +1109,14 @@ textarea {
               <section class="card">
                 <div class="card-header">
                   <h3 class="card-title">\u6838\u5FC3\u6821\u9A8C\u4E0E\u6267\u884C\u547D\u4EE4</h3>
-                  <span class="card-sub t-num">\u5171 ${l.length} \u6761\uFF08\u6838\u5FC3 ${o.length} / \u53EA\u8BFB ${r.length}${a.truncated?" \xB7 \u5DF2\u5C3E\u90E8\u622A\u65AD":""}\uFF09</span>
+                  <span class="card-sub t-num">\u5171 ${l.length} \u6761\uFF08\u6838\u5FC3 ${o.length} / \u53EA\u8BFB ${c.length}${a.truncated?" \xB7 \u5DF2\u5C3E\u90E8\u622A\u65AD":""}\uFF09</span>
                 </div>
-                ${o.length===0?`<div class="empty-box">${r.length>0?"\u672A\u6267\u884C\u6784\u5EFA/\u6821\u9A8C\u6216\u6539\u52A8\u547D\u4EE4\uFF0C\u4E0B\u65B9\u4EC5\u8BB0\u5F55\u4E86\u53EA\u8BFB\u67E5\u770B/\u68C0\u7D22\u547D\u4EE4\u3002":"\u672A\u89C2\u6D4B\u5230 run_command \u8C03\u7528\u3002"}</div>`:`<div class="list">${o.map(D).join("")}</div>`}
-                ${r.length>0?`
+                ${o.length===0?`<div class="empty-box">${c.length>0?"\u672A\u6267\u884C\u6784\u5EFA/\u6821\u9A8C\u6216\u6539\u52A8\u547D\u4EE4\uFF0C\u4E0B\u65B9\u4EC5\u8BB0\u5F55\u4E86\u53EA\u8BFB\u67E5\u770B/\u68C0\u7D22\u547D\u4EE4\u3002":"\u672A\u89C2\u6D4B\u5230 run_command \u8C03\u7528\u3002"}</div>`:`<div class="list">${o.map(W).join("")}</div>`}
+                ${c.length>0?`
                       <details class="explore-fold">
-                        <summary class="explore-summary">\u65E5\u5E38\u53EA\u8BFB\u67E5\u770B / \u68C0\u7D22\u547D\u4EE4\uFF08\u5171 ${r.length} \u6761\uFF0C\u9ED8\u8BA4\u6298\u53E0\uFF09</summary>
+                        <summary class="explore-summary">\u65E5\u5E38\u53EA\u8BFB\u67E5\u770B / \u68C0\u7D22\u547D\u4EE4\uFF08\u5171 ${c.length} \u6761\uFF0C\u9ED8\u8BA4\u6298\u53E0\uFF09</summary>
                         <div class="list" style="margin-top:8px;">
-                          ${r.map(D).join("")}
+                          ${c.map(W).join("")}
                         </div>
                       </details>
                     `:""}
@@ -1130,12 +1130,12 @@ textarea {
 
                 ${a.editedAfterTest.length>0||a.diskModifiedAfterTest.length>0?`<div class="banner warn">
                         <div>
-                          <strong>\u68C0\u6D4B\u5230\u6D4B\u8BD5\u540E\u4FEE\u6539\uFF1A</strong>
+                          <strong>${a.lastVerification?"\u68C0\u6D4B\u5230\u6D4B\u8BD5\u540E\u4FEE\u6539":"\u5F85\u6821\u9A8C\u6587\u4EF6"}</strong>
                           <div class="maskable" style="margin-top:3px;font-family:var(--mono);font-size:11px;">
                             ${[...new Set([...a.editedAfterTest,...a.diskModifiedAfterTest])].map(i).join("<br/>")}
                           </div>
                         </div>
-                      </div>`:'<div class="banner ok"><span>\u6700\u8FD1\u4E00\u6B21\u6821\u9A8C\u540E\u672A\u68C0\u6D4B\u5230\u7F16\u8F91\u6216\u78C1\u76D8\u6587\u4EF6\u53D8\u66F4\u3002</span></div>'}
+                      </div>`:a.lastVerification?'<div class="banner ok"><span>\u6700\u8FD1\u4E00\u6B21\u6821\u9A8C\u540E\u672A\u68C0\u6D4B\u5230\u7F16\u8F91\u6216\u78C1\u76D8\u6587\u4EF6\u53D8\u66F4\u3002</span></div>':'<div class="empty-box">\u672A\u8BC6\u522B\u5230\u53EF\u4F9B\u6BD4\u5BF9\u7684\u6821\u9A8C\u547D\u4EE4\u3002</div>'}
 
                 ${a.git?.available?a.git.isMultiRepo?`<div class="item-card">
                           <div class="item-top">
@@ -1143,15 +1143,15 @@ textarea {
                             <span class="pill ${a.git.clean?"ok":"warn"}">${a.git.clean?"\u5168\u90E8\u5E72\u51C0":`${a.git.dirtyCount} \u4E2A\u6709\u6539\u52A8`}</span>
                           </div>
                           <div class="list" style="margin-top:6px;">
-                            ${(a.git.repos||[]).map(c=>`
+                            ${(a.git.repos||[]).map(r=>`
                                   <div class="subrepo-row">
                                     <div style="min-width:0;">
-                                      <div class="item-title" style="font-size:12px;">${i(c.name)} <span class="pill" style="margin-left:4px;">${i(c.branch)}</span></div>
-                                      <div class="item-meta t-num">${c.clean?"\u5DE5\u4F5C\u533A\u5E72\u51C0":`\u6682\u5B58 ${c.staged} \xB7 \u672A\u6682\u5B58 ${c.modified} \xB7 \u672A\u8FFD\u8E2A ${c.untracked}`}</div>
+                                      <div class="item-title" style="font-size:12px;">${i(r.name)} <span class="pill" style="margin-left:4px;">${i(r.branch)}</span></div>
+                                      <div class="item-meta t-num">${r.clean?"\u5DE5\u4F5C\u533A\u5E72\u51C0":`\u6682\u5B58 ${r.staged} \xB7 \u672A\u6682\u5B58 ${r.modified} \xB7 \u672A\u8FFD\u8E2A ${r.untracked}`}</div>
                                     </div>
                                     <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
-                                      <span class="pill ${c.clean?"ok":"warn"}">${c.clean?"\u5E72\u51C0":"\u6709\u6539\u52A8"}</span>
-                                      <button class="btn btn-sm" data-action="focus-repo-ws" data-ws="${i(c.workspacePath)}">\u67E5\u6B64\u4ED3</button>
+                                      <span class="pill ${r.clean?"ok":"warn"}">${r.clean?"\u5E72\u51C0":"\u6709\u6539\u52A8"}</span>
+                                      <button class="btn btn-sm" data-action="focus-repo-ws" data-ws="${i(r.workspacePath)}">\u67E5\u6B64\u4ED3</button>
                                     </div>
                                   </div>
                                 `).join("")}
@@ -1168,14 +1168,14 @@ textarea {
                             <span>\xB7</span>
                             <span>\u672A\u8FFD\u8E2A ${a.git.untracked}</span>
                           </div>
-                          ${a.git.files.length>0?`<div class="code-preview maskable">${a.git.files.map(c=>i(`${c.status} ${c.path}`)).join(`
+                          ${a.git.files.length>0?`<div class="code-preview maskable">${a.git.files.map(r=>i(`${r.status} ${r.path}`)).join(`
 `)}</div>`:""}
                         </div>`:`<div class="empty-box">${i(a.git?.reason||"\u672A\u63D0\u4F9B\u5DE5\u4F5C\u533A\u8DEF\u5F84\uFF0C\u8DF3\u8FC7 Git \u53EA\u8BFB\u626B\u63CF")}</div>`}
               </section>
             </div>
           `:'<div class="empty-box">\u70B9\u51FB\u4E0A\u65B9\u300C\u751F\u6210\u56DE\u6267\u300D\uFF0C\u6838\u9A8C\u8BE5\u4F1A\u8BDD\u6700\u540E\u4E00\u6B21\u6D4B\u8BD5/\u6821\u9A8C\u547D\u4EE4\u7684\u771F\u5B9E\u9000\u51FA\u7801\u3001\u662F\u5426\u5B58\u5728 <code>||</code>/\u7BA1\u9053\u63A9\u7801\uFF0C\u4EE5\u53CA\u6D4B\u540E\u662F\u5426\u6539\u52A8\u8FC7\u6587\u4EF6\u3002</div>'}
     </div>
-  `}function te(){let e=s.snapshot?.audit;if(!e)return'<div class="empty-box">\u6682\u65E0\u63D2\u4EF6\u5BA1\u8BA1\u6570\u636E\u3002</div>';let t=e.totals||{},a=Math.min(100,Math.round((Number(t.budgetPct)||0)*100)),n=t.estimatedRealAlwaysOnTokens??t.totalCombinedAlwaysOnTokens??t.totalRuleTokens??0,l=Math.min(100,Math.round((Number(t.realBudgetPct??t.combinedBudgetPct??t.budgetPct)||0)*100)),o=t.totalSkillDescTokens||0,r=t.totalEagerHostOverheadTokens||0,c=e.healthWarnings||[],u=(e.plugins||[]).filter(d=>d.manifestError),v=c.length+u.length,m=t.totalEagerMcpTools||0,k=t.totalLazyMcpTools||0,W=t.totalHookHandlers||0;return`
+  `}function ne(){let e=s.snapshot?.audit;if(!e)return'<div class="empty-box">\u6682\u65E0\u63D2\u4EF6\u5BA1\u8BA1\u6570\u636E\u3002</div>';let t=e.totals||{},a=Math.min(100,Math.round((Number(t.budgetPct)||0)*100)),n=t.estimatedRealAlwaysOnTokens??t.totalCombinedAlwaysOnTokens??t.totalRuleTokens??0,l=Math.min(100,Math.round((Number(t.realBudgetPct??t.combinedBudgetPct??t.budgetPct)||0)*100)),o=t.totalSkillDescTokens||0,c=t.totalEagerHostOverheadTokens||0,r=e.healthWarnings||[],u=(e.plugins||[]).filter(d=>d.manifestError),m=r.length+u.length,v=t.totalEagerMcpTools||0,w=t.totalLazyMcpTools||0,O=t.totalHookHandlers||0;return`
     <div class="panel-enter">
       <div class="stats-row">
         <div class="stat-tile">
@@ -1186,23 +1186,23 @@ textarea {
         <div class="stat-tile">
           <span class="stat-label">\u7EFC\u5408\u5E38\u9A7B\u4F30\u7B97</span>
           <span class="stat-value t-num">${i(f(n))}</span>
-          <span class="stat-hint">\u89C4\u5219 ${i(f(t.totalRuleTokens||0))} + MCP ${i(f(t.totalEagerMcpTokens||0))} + Skills ${i(f(o))}${r>0?` + \u5BBF\u4E3B\u7A0E ${i(f(r))}`:""} \xB7 \u5360\u9884\u7B97 ${l}%</span>
+          <span class="stat-hint">\u89C4\u5219 ${i(f(t.totalRuleTokens||0))} + MCP ${i(f(t.totalEagerMcpTokens||0))} + Skills ${i(f(o))}${c>0?` + \u5BBF\u4E3B\u7A0E ${i(f(c))}`:""} \xB7 \u5360\u9884\u7B97 ${l}%</span>
         </div>
         <div class="stat-tile">
           <span class="stat-label">MCP \u5DE5\u5177 / Hook / Sidecar</span>
-          <span class="stat-value t-num">${m} \u5E38\u9A7B${k>0?` + ${k} \u61D2`:""}</span>
-          <span class="stat-hint">${t.totalMcpServers||0} \u670D\u52A1${t.globalMcpServers>0?`(\u542B\u5168\u5C40${t.globalMcpServers})`:""} \xB7 ${t.totalHookPlugins||0} Hook/${W}\u6302\u8F7D${t.totalSidecars>0?` \xB7 ${t.totalSidecars} Sidecar`:""}</span>
+          <span class="stat-value t-num">${v} \u5E38\u9A7B${w>0?` + ${w} \u61D2`:""}</span>
+          <span class="stat-hint">${t.totalMcpServers||0} \u670D\u52A1${t.globalMcpServers>0?`(\u542B\u5168\u5C40${t.globalMcpServers})`:""} \xB7 ${t.totalHookPlugins||0} Hook/${O}\u6302\u8F7D${t.totalSidecars>0?` \xB7 ${t.totalSidecars} Sidecar`:""}</span>
         </div>
         <div class="stat-tile">
           <span class="stat-label">\u7626\u8EAB\u4E0E\u5065\u5EB7\u544A\u8B66</span>
-          <span class="stat-value t-num" style="color:${v>0?u.length>0?"var(--danger)":"var(--warn)":"var(--ok)"};">${v}</span>
-          <span class="stat-hint">${v>0?u.length>0?"\u542B\u6E05\u5355\u5F02\u5E38\u6216\u5F00\u9500\u504F\u9AD8":"\u5EFA\u8BAE\u88C1\u526A\u5E38\u9A7B\u5F00\u9500":"\u5168\u90E8\u5065\u5EB7"}</span>
+          <span class="stat-value t-num" style="color:${m>0?u.length>0?"var(--danger)":"var(--warn)":"var(--ok)"};">${m}</span>
+          <span class="stat-hint">${m>0?u.length>0?"\u542B\u6E05\u5355\u5F02\u5E38\u6216\u5F00\u9500\u504F\u9AD8":"\u5EFA\u8BAE\u88C1\u526A\u5E38\u9A7B\u5F00\u9500":"\u5168\u90E8\u5065\u5EB7"}</span>
         </div>
       </div>
 
       ${u.length>0?`<div class="banner danger"><div><strong>\u68C0\u51FA\u6E05\u5355\u5F02\u5E38\u63D2\u4EF6\uFF1A</strong>${u.map(d=>i(`${d.dirName} (${d.manifestError})`)).join("\uFF1B")}\u3002</div></div>`:""}
 
-      ${c.length>0?`<div class="banner warn"><div><strong>\u7626\u8EAB\u63D0\u9192\uFF1A</strong>${c.map(i).join("\uFF1B")}</div></div>`:u.length===0?'<div class="banner ok"><span>\u63D2\u4EF6\u5E38\u9A7B\u5F00\u9500\u5065\u5EB7\uFF1A\u5E38\u9A7B\u89C4\u5219\u3001MCP \u5DE5\u5177\u4E0E Hook \u5F00\u9500\u5747\u5728\u8212\u9002\u533A\u95F4\u3002</span></div>':""}
+      ${r.length>0?`<div class="banner warn"><div><strong>\u7626\u8EAB\u63D0\u9192\uFF1A</strong>${r.map(i).join("\uFF1B")}</div></div>`:u.length===0?'<div class="banner ok"><span>\u63D2\u4EF6\u5E38\u9A7B\u5F00\u9500\u5065\u5EB7\uFF1A\u5E38\u9A7B\u89C4\u5219\u3001MCP \u5DE5\u5177\u4E0E Hook \u5F00\u9500\u5747\u5728\u8212\u9002\u533A\u95F4\u3002</span></div>':""}
 
       <section class="card">
         <div class="card-header">
@@ -1213,7 +1213,7 @@ textarea {
           <div class="meter-fill ${l>60||a>15?"orange":""}" style="width:${l}%"></div>
         </div>
         <div class="card-sub t-num">
-          \u6784\u6210\uFF1A\u5E38\u9A7B\u89C4\u5219 ${i(f(t.totalRuleTokens||0))}\uFF08${t.totalRuleFiles||0} \u4EFD\uFF0C\u5360 ${a}%\uFF09+ Eager MCP Schema ${i(f(t.totalEagerMcpTokens||0))}\uFF08${m} \u5DE5\u5177${r>0?`\uFF0C\u5BBF\u4E3B\u5305\u88C5\u7EA6 +${i(f(r))}`:""}\uFF09+ Skills \u63CF\u8FF0 ${i(f(o))}${k>0?`\uFF5C\u53E6\u6709 ${k} \u4E2A\u61D2\u52A0\u8F7D\u5DE5\u5177\uFF08\u7EA6 ${i(f(t.totalLazyMcpTokens||0))} tok\uFF0C\u5E73\u65F6\u4E0D\u5360\u4E0A\u4E0B\u6587\uFF09`:""}${t.totalUiPanels>0?`\uFF5CHTML\u9762\u677F ${t.totalUiPanels} \u4E2A\uFF08${(t.totalUiPanelBytes/1024).toFixed(1)} KB\uFF09`:""}
+          \u6784\u6210\uFF1A\u5E38\u9A7B\u89C4\u5219 ${i(f(t.totalRuleTokens||0))}\uFF08${t.totalRuleFiles||0} \u4EFD\uFF0C\u5360 ${a}%\uFF09+ Eager MCP Schema ${i(f(t.totalEagerMcpTokens||0))}\uFF08${v} \u5DE5\u5177${c>0?`\uFF0C\u5BBF\u4E3B\u5305\u88C5\u7EA6 +${i(f(c))}`:""}\uFF09+ Skills \u63CF\u8FF0 ${i(f(o))}${w>0?`\uFF5C\u53E6\u6709 ${w} \u4E2A\u61D2\u52A0\u8F7D\u5DE5\u5177\uFF08\u7EA6 ${i(f(t.totalLazyMcpTokens||0))} tok\uFF0C\u5E73\u65F6\u4E0D\u5360\u4E0A\u4E0B\u6587\uFF09`:""}${t.totalUiPanels>0?`\uFF5CHTML\u9762\u677F ${t.totalUiPanels} \u4E2A\uFF08${(t.totalUiPanelBytes/1024).toFixed(1)} KB\uFF09`:""}
         </div>
         ${e.globalMcp&&(e.globalMcp.servers?.length>0||e.globalMcp.disabledServers?.length>0)?`<div class="item-card" style="margin-bottom:8px;">
                 <div class="item-top">
@@ -1227,28 +1227,28 @@ textarea {
                 </div>
               </div>`:""}
         <div class="list">
-          ${(e.plugins||[]).map(d=>{let H=!!d.manifestError,L=d.alwaysOnTokens??d.rules?.estimatedTokens??0,S=d.eagerHostOverheadTokens||0,E=d.skillDescTokens||0,g=d.mcpTools||{},O=d.mcpServers.length>0?`${d.mcpServers.length}[${i(d.mcpServers.join(","))}]${g.total>0?`(${g.eager}\u5E38\u9A7B${g.lazy>0?`/${g.lazy}\u61D2`:""}${g.eagerTokens>0?`, ${g.eagerTokens} tok`:""})`:""}`:"0",q=d.hookHandlers??d.hooks.length,w=d.sidecars||{count:0,names:[]},h=d.uiPanels||{count:0,files:[],overNoticeCount:0,overWarnCount:0},F=h.overWarnCount>0?"danger":h.overNoticeCount>0?"warn":"ok",V=h.files?.[0]?.kb;return`
+          ${(e.plugins||[]).map(d=>{let q=!!d.manifestError,V=d.alwaysOnTokens??d.rules?.estimatedTokens??0,R=d.eagerHostOverheadTokens||0,P=d.skillDescTokens||0,h=d.mcpTools||{},F=d.mcpServers.length>0?`${d.mcpServers.length}[${i(d.mcpServers.join(","))}]${h.total>0?`(${h.eager}\u5E38\u9A7B${h.lazy>0?`/${h.lazy}\u61D2`:""}${h.eagerTokens>0?`, ${h.eagerTokens} tok`:""})`:""}`:"0",K=d.hookHandlers??d.hooks.length,x=d.sidecars||{count:0,names:[]},b=d.uiPanels||{count:0,files:[],overNoticeCount:0,overWarnCount:0},U=b.overWarnCount>0?"danger":b.overNoticeCount>0?"warn":"ok",G=b.files?.[0]?.kb;return`
                 <div class="item-card"${d.disabled?' style="opacity:0.62;"':""}>
                   <div class="item-top">
                     <span class="item-title">${i(d.displayName?`${d.dirName} \xB7 ${d.displayName}`:d.dirName)}</span>
                     <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
                       ${d.disabled?'<span class="pill">\u5DF2\u7981\u7528</span>':""}
-                      ${w.count>0?`<span class="pill sentinel">Sidecar ${w.count}</span>`:""}
-                      ${h.count>0?`<span class="pill ${F} t-num">UI ${V}KB</span>`:""}
+                      ${x.count>0?`<span class="pill sentinel">Sidecar ${x.count}</span>`:""}
+                      ${b.count>0?`<span class="pill ${U} t-num">UI ${G}KB</span>`:""}
                       ${d.version?`<span class="pill t-num">v${i(d.version)}</span>`:""}
-                      ${H?'<span class="pill danger">\u98CE\u9669</span>':`<span class="pill t-num">${L}${S>0?`+${S}\u5BBF`:""} tok</span>`}
+                      ${q?'<span class="pill danger">\u98CE\u9669</span>':`<span class="pill t-num">${V}${R>0?`+${R}\u5BBF`:""} tok</span>`}
                     </div>
                   </div>
                   <div class="item-meta t-num">
                     <span>\u89C4\u5219 ${d.rules.files} \u4EFD (${d.rules.estimatedTokens} tok)</span>
                     <span>\xB7</span>
-                    <span>MCP ${O}</span>
+                    <span>MCP ${F}</span>
                     <span>\xB7</span>
-                    <span>Hooks ${d.hooks.length} \u7C7B/${q} \u6302\u8F7D</span>
+                    <span>Hooks ${d.hooks.length} \u7C7B/${K} \u6302\u8F7D</span>
                     <span>\xB7</span>
-                    <span>Skills ${d.skillsCount}${E>0?` (${E} tok)`:""}</span>
-                    ${w.count>0?`<span>\xB7</span><span>Sidecars [${i(w.names.join(","))}]</span>`:""}
-                    ${h.count>0?`<span>\xB7</span><span>\u9762\u677F ${i(h.files.map(I=>`${I.relPath}(${I.kb}KB)`).join(", "))}</span>`:""}
+                    <span>Skills ${d.skillsCount}${P>0?` (${P} tok)`:""}</span>
+                    ${x.count>0?`<span>\xB7</span><span>Sidecars [${i(x.names.join(","))}]</span>`:""}
+                    ${b.count>0?`<span>\xB7</span><span>\u9762\u677F ${i(b.files.map(j=>`${j.relPath}(${j.kb}KB)`).join(", "))}</span>`:""}
                     ${d.customAgents?.hasCustomAgents?`<span>\xB7</span><span>Agents ${d.customAgents.files.length}</span>`:""}
                   </div>
                 </div>
@@ -1256,17 +1256,17 @@ textarea {
         </div>
       </section>
     </div>
-  `}function p(){let e=document.getElementById("app");if(!e)return;let t="";s.loading&&!s.snapshot?t='<div class="empty-box">\u6B63\u5728\u8FDE\u63A5\u54C8\u57FA\u54E8\u5175\u540E\u53F0\u5E76\u53EA\u8BFB\u5DE1\u68C0\u672C\u5730\u8FD0\u884C\u6001\u2026</div>':s.tab==="inbox"?t=J():s.tab==="watermark"?t=Z():s.tab==="receipt"?t=ee():t=te(),e.innerHTML=`
+  `}function p(){let e=document.getElementById("app");if(!e)return;let t="";s.loading&&!s.snapshot?t='<div class="empty-box">\u6B63\u5728\u8FDE\u63A5\u54C8\u57FA\u54E8\u5175\u540E\u53F0\u5E76\u53EA\u8BFB\u5DE1\u68C0\u672C\u5730\u8FD0\u884C\u6001\u2026</div>':s.tab==="inbox"?t=te():s.tab==="watermark"?t=se():s.tab==="receipt"?t=ae():t=ne(),e.innerHTML=`
     <div class="shell ${s.privacyMask?"privacy-mask":""}">
-      ${X()}
-      ${Y()}
+      ${Z()}
+      ${ee()}
       <main class="main">
         ${s.error?`<div class="banner danger"><span>${i(s.error)}</span></div>`:""}
         ${t}
       </main>
       ${s.toast?`<div class="toast" role="status">${i(s.toast)}</div>`:""}
     </div>
-  `}document.addEventListener("click",e=>{let t=e.target.closest("[data-tab]");if(t){let l=t.getAttribute("data-tab")||"watermark";s.tab=l,p(),l==="audit"&&(!s.snapshot?.audit||Date.now()-s.lastAuditAt>6e4)?y(!0,{tab:"audit",includeInbox:!1,includeAudit:!0,forceAuditRefresh:!1}):l==="inbox"&&!s.snapshot?.inbox&&y(!0,{tab:"inbox",includeInbox:!0,includeAudit:!1,forceAuditRefresh:!1});return}let a=e.target.closest("[data-action]");if(!a)return;let n=a.getAttribute("data-action");if(n==="toggle-mask")s.privacyMask=!s.privacyMask,p();else if(n==="refresh")y(!1);else if(n==="open-receipt")s.selectedCid=a.getAttribute("data-cid")||"",s.receiptWorkspace=a.getAttribute("data-ws")||"",s.manualCopyMarkdown="",s.tab="receipt",p(),C();else if(n==="focus-repo-ws"){let l=a.getAttribute("data-ws")||"";l&&(s.receiptWorkspace=l,C())}else if(n==="gen-receipt")s.manualCopyMarkdown="",C();else if(n==="copy-receipt"){let l=s.receipt?.markdown||"";if(!l)return;navigator.clipboard?.writeText?navigator.clipboard.writeText(l).then(()=>{s.manualCopyMarkdown="",T("\u5DF2\u590D\u5236\u56DE\u6267 Markdown")},()=>{s.manualCopyMarkdown=l,p()}):(s.manualCopyMarkdown=l,p())}else if(n==="select-receipt-copy"){let l=document.getElementById("sentinel-manual-copy");if(l){l.focus(),l.select();let o=!1;try{o=!!(document.execCommand&&document.execCommand("copy"))}catch{o=!1}T(o?"\u5DF2\u590D\u5236\u56DE\u6267 Markdown":"\u5DF2\u5168\u9009\u5927\u6846\u5185\u5BB9\uFF0C\u8BF7\u6309 Ctrl+C \u590D\u5236")}}else n==="close-receipt-copy"?(s.manualCopyMarkdown="",p()):n==="reset-cfg"?(B(s.snapshot?.config),p()):n==="save-cfg"&&Q()});document.addEventListener("input",e=>{let t=e.target.getAttribute?.("data-cfg");if(t&&s.configDraft){s.configDraft={...s.configDraft,[t]:e.target.value},s.configDirty=!0;return}e.target.hasAttribute?.("data-receipt-ws")&&(s.receiptWorkspace=e.target.value)});document.addEventListener("change",e=>{let t=e.target.getAttribute?.("data-cfg");if(t&&s.configDraft){s.configDraft={...s.configDraft,[t]:e.target.value},s.configDirty=!0,p();return}let a=e.target.getAttribute?.("data-cfg-bool");if(a&&s.configDraft){s.configDraft={...s.configDraft,[a]:!!e.target.checked},s.configDirty=!0,p();return}if(e.target.hasAttribute?.("data-watermark-session")){s.selectedWatermarkCid=e.target.value||"",p();return}if(e.target.hasAttribute?.("data-receipt-select")){s.selectedCid=e.target.value;let l=e.target.selectedOptions?.[0]?.getAttribute?.("data-ws")||"";l&&(s.receiptWorkspace=l),p()}});function z(e){e&&(e.theme&&(document.documentElement.setAttribute("data-theme",e.theme),P(e.theme)),e.styles?.variables&&R(e.styles.variables))}b.ontoolinput=()=>{s.loading=!0,p()};b.ontoolresult=e=>{e?.structuredContent&&(_(e.structuredContent,!0),p())};b.onhostcontextchanged=e=>{z(e)};async function se(){p();try{await b.connect(),z(b.getHostContext()),s.snapshot||await y(!1)}catch(e){s.loading=!1,s.error=e?.message||"\u521D\u59CB\u5316 MCP App \u901A\u9053\u5931\u8D25",p()}setInterval(()=>{document.visibilityState==="visible"&&!s.configDirty&&!s.refreshing&&(s.tab==="watermark"||s.tab==="inbox")&&y(!0,{tab:s.tab,includeInbox:s.tab==="inbox",includeAudit:!1,forceAuditRefresh:!1})},8e3)}se();})();
+  `}document.addEventListener("click",e=>{let t=e.target.closest("[data-tab]");if(t){let l=t.getAttribute("data-tab")||"watermark";s.tab=l,p(),l==="audit"&&(!s.snapshot?.audit||Date.now()-s.lastAuditAt>6e4)?k(!0,{tab:"audit",includeInbox:!1,includeAudit:!0,forceAuditRefresh:!1}):l==="inbox"&&!s.snapshot?.inbox&&k(!0,{tab:"inbox",includeInbox:!0,includeAudit:!1,forceAuditRefresh:!1});return}let a=e.target.closest("[data-action]");if(!a)return;let n=a.getAttribute("data-action");if(n==="toggle-mask")s.privacyMask=!s.privacyMask,p();else if(n==="refresh")k(!1);else if(n==="open-receipt")A(a.getAttribute("data-cid")||"",a.getAttribute("data-ws")||""),s.tab="receipt",M();else if(n==="focus-repo-ws"){let l=a.getAttribute("data-ws")||"";l&&(s.receiptWorkspace=l,M())}else if(n==="gen-receipt")M();else if(n==="copy-receipt"){let l=s.receipt?.markdown||"";if(!l)return;if(navigator.clipboard?.writeText){let o=g;navigator.clipboard.writeText(l).then(()=>{o===g&&(s.manualCopyMarkdown="",_("\u5DF2\u590D\u5236\u56DE\u6267 Markdown"))},()=>{o===g&&(s.manualCopyMarkdown=l,p())})}else s.manualCopyMarkdown=l,p()}else if(n==="select-receipt-copy"){let l=document.getElementById("sentinel-manual-copy");if(l){l.focus(),l.select();let o=!1;try{o=!!(document.execCommand&&document.execCommand("copy"))}catch{o=!1}_(o?"\u5DF2\u590D\u5236\u56DE\u6267 Markdown":"\u5DF2\u5168\u9009\u5927\u6846\u5185\u5BB9\uFF0C\u8BF7\u6309 Ctrl+C \u590D\u5236")}}else n==="close-receipt-copy"?(s.manualCopyMarkdown="",p()):n==="reset-cfg"?(L(s.snapshot?.config),p()):n==="save-cfg"&&J()});document.addEventListener("input",e=>{let t=e.target.getAttribute?.("data-cfg");if(t&&s.configDraft){s.configDraft={...s.configDraft,[t]:e.target.value},s.configDirty=!0;return}if(e.target.hasAttribute?.("data-receipt-ws")&&(s.receiptWorkspace=e.target.value,s.receipt||s.receiptLoading||s.receiptError)){let{selectionStart:a,selectionEnd:n}=e.target;S(),p();let l=document.getElementById("rcp-ws");l?.focus(),l?.setSelectionRange(a,n)}});document.addEventListener("change",e=>{let t=e.target.getAttribute?.("data-cfg");if(t&&s.configDraft){s.configDraft={...s.configDraft,[t]:e.target.value},s.configDirty=!0,p();return}let a=e.target.getAttribute?.("data-cfg-bool");if(a&&s.configDraft){s.configDraft={...s.configDraft,[a]:!!e.target.checked},s.configDirty=!0,p();return}if(e.target.hasAttribute?.("data-watermark-session")){s.selectedWatermarkCid=e.target.value||"",p();return}if(e.target.hasAttribute?.("data-receipt-select")){let l=e.target.selectedOptions?.[0]?.getAttribute?.("data-ws")||"";A(e.target.value,l),p()}});function H(e){e&&(e.theme&&(document.documentElement.setAttribute("data-theme",e.theme),N(e.theme)),e.styles?.variables&&D(e.styles.variables))}$.ontoolinput=()=>{s.loading=!0,p()};$.ontoolresult=e=>{e?.structuredContent&&(E(e.structuredContent,!0),p())};$.onhostcontextchanged=e=>{H(e)};async function ie(){p();try{await $.connect(),H($.getHostContext()),s.snapshot||await k(!1)}catch(e){s.loading=!1,s.error=e?.message||"\u521D\u59CB\u5316 MCP App \u901A\u9053\u5931\u8D25",p()}setInterval(()=>{document.visibilityState==="visible"&&!s.configDirty&&!s.refreshing&&(s.tab==="watermark"||s.tab==="inbox")&&k(!0,{tab:s.tab,includeInbox:s.tab==="inbox",includeAudit:!1,forceAuditRefresh:!1})},8e3)}ie();})();
 
     </script>
   </body>

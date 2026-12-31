@@ -8,7 +8,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 
 function parseArgs(argv) {
   let targetDir = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'agy-ctx-guard');
-  let dataDir = path.join(os.homedir(), '.agy-ctx-guard');
+  let dataDir;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -51,12 +51,12 @@ function physicalPath(dir) {
   }
 }
 
-function checkIndependentDirs(source, target, data) {
-  if ([target, data].some((dir) => dir === path.parse(dir).root)) {
+function checkIndependentDir(dir, ...others) {
+  if (dir === path.parse(dir).root) {
     throw new Error('安装目录或数据目录不能为磁盘根目录。');
   }
-  for (const [a, b] of [[source, target], [source, data], [target, data]]) {
-    if (within(a, b) || within(b, a)) {
+  for (const other of others) {
+    if (within(dir, other) || within(other, dir)) {
       throw new Error('插件源码目录、安装目录与数据目录必须相互独立。');
     }
   }
@@ -231,10 +231,10 @@ function mergeHookEvent(group, event, script, execPath) {
  */
 export function installPlugin(opts = {}) {
   const targetDir = resolveInstallDir(opts.targetDir || path.join(os.homedir(), '.gemini', 'config', 'plugins', 'agy-ctx-guard'));
-  const dataDir = resolveInstallDir(opts.dataDir || path.join(os.homedir(), '.agy-ctx-guard'));
-
-  checkIndependentDirs(REPO_ROOT, targetDir, dataDir);
-  checkIndependentDirs(physicalPath(REPO_ROOT), physicalPath(targetDir), physicalPath(dataDir));
+  checkIndependentDir(targetDir, REPO_ROOT);
+  const realSource = physicalPath(REPO_ROOT);
+  const realTarget = physicalPath(targetDir);
+  checkIndependentDir(realTarget, realSource);
 
   const targetStat = fs.statSync(targetDir, { throwIfNoEntry: false });
   if (targetStat && !targetStat.isDirectory()) {
@@ -285,6 +285,20 @@ export function installPlugin(opts = {}) {
     throw new Error('已有 mcp_config.json 中的 agy-ctx-guard 格式无效，原文件已保留。');
   }
   const ownEnv = copyMcpObject(ownMcp, 'env', 'agy-ctx-guard.env');
+  const defaultDataDir = path.resolve(os.homedir(), '.agy-ctx-guard');
+  let home = opts.dataDir;
+  if (!home && Object.hasOwn(ownEnv, 'AGY_CTX_GUARD_HOME')) {
+    const bound = ownEnv.AGY_CTX_GUARD_HOME;
+    home = typeof bound === 'string' ? bound.trim() : '';
+    if (!path.isAbsolute(home) || home.includes('\0') ||
+        (process.platform === 'win32' && path.parse(home).root.length === 1)) {
+      throw new Error('已有 AGY_CTX_GUARD_HOME 不是有效绝对路径，请修复绑定或显式传入 --data-dir。');
+    }
+  }
+  const dataDir = resolveInstallDir(home || defaultDataDir);
+  checkIndependentDir(dataDir, REPO_ROOT, targetDir);
+  checkIndependentDir(physicalPath(dataDir), realSource, realTarget);
+
   const ownTools = copyMcpObject(ownMcp, 'tools', 'agy-ctx-guard.tools');
   for (const toolName of ['sentinel_open', 'sentinel_inspect']) {
     const existingTool = copyMcpObject(ownTools, toolName, `agy-ctx-guard.tools.${toolName}`);
@@ -306,7 +320,6 @@ export function installPlugin(opts = {}) {
   // getDataDir 会 trim 外部覆写，分隔符可保留安装目录名末尾的合法空白。
   const installedHome = /\s$/.test(dataDir) ? dataDir + path.sep : dataDir;
   // 显式选定的目录可能仅在安装当下与默认目录指向同一位置。
-  const defaultDataDir = path.resolve(os.homedir(), '.agy-ctx-guard');
   const useDefaultDataDir =
     process.platform === 'win32'
       ? dataDir.toLowerCase() === defaultDataDir.toLowerCase()

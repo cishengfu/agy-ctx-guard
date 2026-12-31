@@ -129,6 +129,22 @@ function initConfigDraft(cfg) {
   state.configError = '';
 }
 
+let receiptRevision = 0;
+
+function resetReceipt() {
+  receiptRevision++;
+  state.receipt = null;
+  state.manualCopyMarkdown = '';
+  state.receiptError = '';
+  state.receiptLoading = false;
+}
+
+function selectReceiptSession(cid, ws) {
+  state.selectedCid = cid;
+  state.receiptWorkspace = ws;
+  resetReceipt();
+}
+
 function applySnapshot(data, fromOpen = false) {
   if (!data || typeof data !== 'object') return;
   const prev = state.snapshot && typeof state.snapshot === 'object' ? state.snapshot : {};
@@ -153,15 +169,11 @@ function applySnapshot(data, fromOpen = false) {
   }
 
   const sessions = merged.inbox?.activeSessions || [];
-  if (fromOpen && data.initialConversationId) {
-    state.selectedCid = data.initialConversationId;
-  } else if (!state.selectedCid) {
-    state.selectedCid = sessions[0]?.conversationId || merged.latestStatus?.conversationId || '';
-  }
-
-  if (state.selectedCid && !state.receiptWorkspace) {
-    const matched = sessions.find((s) => s.conversationId === state.selectedCid);
-    if (matched?.workspacePath) state.receiptWorkspace = matched.workspacePath;
+  const cid = (fromOpen && data.initialConversationId) || state.selectedCid ||
+    sessions[0]?.conversationId || merged.latestStatus?.conversationId || '';
+  if (cid !== state.selectedCid || (!prev.inbox && data.inbox && !state.receiptWorkspace)) {
+    const matched = sessions.find((s) => s.conversationId === cid);
+    selectReceiptSession(cid, matched?.workspacePath || '');
   }
 }
 
@@ -203,29 +215,33 @@ async function refreshSnapshot(silent = false, opts = {}) {
 }
 
 async function generateReceipt() {
+  resetReceipt();
   if (!state.selectedCid) {
     state.receiptError = '请先选择或填写一个会话 ID。';
     render();
     return;
   }
+  const revision = receiptRevision;
   state.receiptLoading = true;
-  state.receiptError = '';
   render();
   try {
     const res = await callServerTool('sentinel_ui_receipt', {
       conversationId: state.selectedCid.trim(),
       workspacePath: state.receiptWorkspace.trim() || undefined,
     });
+    if (revision !== receiptRevision) return;
     if (res?.isError) {
       state.receiptError = res.content?.[0]?.text || '生成回执失败';
     } else {
       state.receipt = res?.structuredContent || null;
     }
   } catch (err) {
-    state.receiptError = err?.message || '请求交付回执失败';
+    if (revision === receiptRevision) state.receiptError = err?.message || '请求交付回执失败';
   } finally {
-    state.receiptLoading = false;
-    render();
+    if (revision === receiptRevision) {
+      state.receiptLoading = false;
+      render();
+    }
   }
 }
 
@@ -820,13 +836,15 @@ function renderReceiptTab() {
                   r.editedAfterTest.length > 0 || r.diskModifiedAfterTest.length > 0
                     ? `<div class="banner warn">
                         <div>
-                          <strong>检测到测试后修改：</strong>
+                          <strong>${r.lastVerification ? '检测到测试后修改' : '待校验文件'}</strong>
                           <div class="maskable" style="margin-top:3px;font-family:var(--mono);font-size:11px;">
                             ${[...new Set([...r.editedAfterTest, ...r.diskModifiedAfterTest])].map(esc).join('<br/>')}
                           </div>
                         </div>
                       </div>`
-                    : '<div class="banner ok"><span>最近一次校验后未检测到编辑或磁盘文件变更。</span></div>'
+                    : r.lastVerification
+                      ? '<div class="banner ok"><span>最近一次校验后未检测到编辑或磁盘文件变更。</span></div>'
+                      : '<div class="empty-box">未识别到可供比对的校验命令。</div>'
                 }
 
                 ${
@@ -1074,11 +1092,8 @@ document.addEventListener('click', (e) => {
   } else if (action === 'refresh') {
     refreshSnapshot(false);
   } else if (action === 'open-receipt') {
-    state.selectedCid = actionBtn.getAttribute('data-cid') || '';
-    state.receiptWorkspace = actionBtn.getAttribute('data-ws') || '';
-    state.manualCopyMarkdown = '';
+    selectReceiptSession(actionBtn.getAttribute('data-cid') || '', actionBtn.getAttribute('data-ws') || '');
     state.tab = 'receipt';
-    render();
     generateReceipt();
   } else if (action === 'focus-repo-ws') {
     const ws = actionBtn.getAttribute('data-ws') || '';
@@ -1087,18 +1102,20 @@ document.addEventListener('click', (e) => {
       generateReceipt();
     }
   } else if (action === 'gen-receipt') {
-    state.manualCopyMarkdown = '';
     generateReceipt();
   } else if (action === 'copy-receipt') {
     const md = state.receipt?.markdown || '';
     if (!md) return;
     if (navigator.clipboard?.writeText) {
+      const revision = receiptRevision;
       navigator.clipboard.writeText(md).then(
         () => {
+          if (revision !== receiptRevision) return;
           state.manualCopyMarkdown = '';
           showToast('已复制回执 Markdown');
         },
         () => {
+          if (revision !== receiptRevision) return;
           state.manualCopyMarkdown = md;
           render();
         }
@@ -1140,6 +1157,14 @@ document.addEventListener('input', (e) => {
   }
   if (e.target.hasAttribute?.('data-receipt-ws')) {
     state.receiptWorkspace = e.target.value;
+    if (state.receipt || state.receiptLoading || state.receiptError) {
+      const { selectionStart, selectionEnd } = e.target;
+      resetReceipt();
+      render();
+      const input = document.getElementById('rcp-ws');
+      input?.focus();
+      input?.setSelectionRange(selectionStart, selectionEnd);
+    }
   }
 });
 
@@ -1164,10 +1189,9 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (e.target.hasAttribute?.('data-receipt-select')) {
-    state.selectedCid = e.target.value;
     const opt = e.target.selectedOptions?.[0];
     const ws = opt?.getAttribute?.('data-ws') || '';
-    if (ws) state.receiptWorkspace = ws;
+    selectReceiptSession(e.target.value, ws);
     render();
   }
 });
